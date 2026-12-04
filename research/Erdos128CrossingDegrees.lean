@@ -874,6 +874,68 @@ theorem eleven_cycle_incidence_degrees
     rw [hTotal] at hStrict
     simp [hA] at hStrict
 
+private theorem bucket_crossing_sum (B : Finset V) (d : V → ℕ) (hB : 6 ≤ B.card)
+    (hPair : ∀ x ∈ B, ∀ y ∈ B, x ≠ y → 10 ≤ d x + d y) :
+    5 * B.card ≤ ∑ v ∈ B, d v := by
+  by_cases hAll : ∀ x ∈ B, 5 ≤ d x
+  · simpa [Nat.mul_comm] using Finset.sum_le_sum hAll
+  · push Not at hAll
+    obtain ⟨x, hx, hSmall⟩ := hAll
+    have hOther (y : V) (hy : y ∈ B.erase x) : 6 ≤ d y := by
+      obtain ⟨hne, hyB⟩ := Finset.mem_erase.mp hy
+      have h := hPair x hx y hyB hne.symm
+      omega
+    have hLower : (∑ _y ∈ B.erase x, 6) ≤ ∑ y ∈ B.erase x, d y :=
+      Finset.sum_le_sum hOther
+    rw [Finset.sum_const, nsmul_eq_mul, Finset.card_erase_of_mem hx] at hLower
+    change (B.card - 1) * 6 ≤ ∑ y ∈ B.erase x, d y at hLower
+    have hCard : B.card - 1 + 1 = B.card := Nat.sub_add_cancel (by omega)
+    have hSplit := Finset.sum_erase_add B d hx
+    omega
+
+/-- A sparse ten-set extends to a sparse half when two independent outside
+sets of size six and seven have at most 62 total edges into it. -/
+theorem order24_sparse_half_of_two_buckets [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    (S P Q : Finset V) (hS : S.card = 10)
+    (hSparse : (G.induce (S : Set V)).edgeFinset.card ≤ 2)
+    (hSP : Disjoint S P) (hSQ : Disjoint S Q)
+    (hP : G.IsIndepSet (P : Set V)) (hQ : G.IsIndepSet (Q : Set V))
+    (hSizeP : 6 ≤ P.card) (hSizeQ : 6 ≤ Q.card) (hSizes : P.card + Q.card = 13)
+    (hCross : (∑ v ∈ P, (S.filter (G.Adj v)).card) +
+      (∑ v ∈ Q, (S.filter (G.Adj v)).card) ≤ 62) :
+    ∃ W : Finset V, W.card = 12 ∧ (G.induce (W : Set V)).edgeFinset.card ≤ 11 := by
+  by_contra! hDense
+  let d (v : V) := (S.filter (G.Adj v)).card
+  have hPair (B : Finset V) (hSB : Disjoint S B) (hB : G.IsIndepSet (B : Set V))
+      (x : V) (hx : x ∈ B) (y : V) (hy : y ∈ B) (hne : x ≠ y) : 10 ≤ d x + d y := by
+    let pair : Finset V := {x, y}
+    have hSub : pair ⊆ B := by
+      intro z hz
+      simp only [pair, Finset.mem_insert, Finset.mem_singleton] at hz
+      rcases hz with rfl | rfl
+      · exact hx
+      · exact hy
+    have hDis := hSB.mono_right hSub
+    have hPairCard : pair.card = 2 := by simp [pair, hne]
+    have hCard : (S ∪ pair).card = 12 := by
+      rw [Finset.card_union_of_disjoint hDis, hS, hPairCard]
+    have hPairZero := induced_edge_count_eq_zero G pair (hB.mono (fun _ hz => hSub hz))
+    have hUpper := induced_edge_count_split G S pair
+    change (G.induce (↑(S ∪ pair) : Set V)).edgeFinset.card ≤
+      (G.induce (S : Set V)).edgeFinset.card +
+        (G.induce (pair : Set V)).edgeFinset.card + ∑ b ∈ pair, d b at hUpper
+    have hSum : (∑ b ∈ pair, d b) = d x + d y := by
+      rw [show pair = insert x {y} from rfl, Finset.sum_insert (by simpa using hne),
+        Finset.sum_singleton]
+    rw [hPairZero, add_zero, hSum] at hUpper
+    have := hDense (S ∪ pair) hCard
+    omega
+  have hSumP := bucket_crossing_sum P d hSizeP (hPair P hSP hP)
+  have hSumQ := bucket_crossing_sum Q d hSizeQ (hPair Q hSQ hQ)
+  change (∑ v ∈ P, d v) + (∑ v ∈ Q, d v) ≤ 62 at hCross
+  omega
+
 theorem order24_at_most_one_low_of_dense
     [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
     (hV : Fintype.card V = 24) (I : Finset V) (hI : I.card = 9)
@@ -889,6 +951,7 @@ end Erdos128CrossingDegrees
 #print axioms Erdos128CrossingDegrees.order24_high_odd_walk_length
 #print axioms Erdos128CrossingDegrees.order24_eleven_set_odd_walk_length
 #print axioms Erdos128CrossingDegrees.eleven_cycle_incidence_degrees
+#print axioms Erdos128CrossingDegrees.order24_sparse_half_of_two_buckets
 
 #print axioms Erdos128CrossingDegrees.crossing_sum_le
 #print axioms Erdos128CrossingDegrees.high_crossing_independent
