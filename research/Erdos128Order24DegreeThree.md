@@ -1,5 +1,7 @@
 # Erdős 128, small degrees when the independence number is at most eight
 
+GP19991 previously excluded all degrees below four at order 24 using the order-22 enumeration. The argument below proves the restriction directly for maximal triangle-free counterexamples with independence number at most eight.
+
 Assume a triangle-free graph on 24 vertices has independence number at most eight and at least twelve edges on every twelve-set. Complete it to a maximal triangle-free graph on the same vertices. This preserves both conditions. Every vertex degree is at most eight, because every neighborhood is independent. Every pair of distinct nonadjacent vertices has a common neighbor by maximality.
 
 If some vertex (v) has degree (dle2), the union of (v), its neighbors and all vertices at distance two has at most (1+d+d(8-1)=1+8dle17) vertices. Maximality requires it to contain all 24 vertices. Thus the minimum degree is at least three.
