@@ -819,6 +819,109 @@ theorem order24_eleven_set_edge_lower_bound
   have hNine := order24_independent_sets_le_nine G hG hV hDense S hInd
   omega
 
+/-- Extending a sparse ten-set to eleven vertices forces at least four
+crossing neighbors for every outside vertex. -/
+theorem order24_sparse_ten_set_crossing_lower_bound
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    {A : Finset V} (hA : A.card = 10)
+    (hSparse : (G.induce (A : Set V)).edgeFinset.card ≤ 3) {v : V} (hvA : v ∉ A) :
+    4 ≤ (A.filter (G.Adj v)).card := by
+  have hDis : Disjoint A {v} := by simpa [Finset.disjoint_singleton_right] using hvA
+  have hCard : (A ∪ {v}).card = 11 := by
+    rw [Finset.card_union_of_disjoint hDis, hA, Finset.card_singleton]
+  have hUpper := induced_edge_count_split G A {v}
+  rw [induced_edge_count_eq_zero G {v} (by simp), add_zero, Finset.sum_singleton] at hUpper
+  have hLower := order24_eleven_set_edge_lower_bound G hG hV hDense (A ∪ {v}) hCard
+  omega
+
+theorem order24_sparse_ten_set_low_crossing_clique
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    {A : Finset V} (hA : A.card = 10)
+    (hSparse : (G.induce (A : Set V)).edgeFinset.card ≤ 3) :
+    G.IsClique {v | v ∉ A ∧ (A.filter (G.Adj v)).card ≤ 4} := by
+  intro u hu v hv hne
+  change u ∉ A ∧ (A.filter (G.Adj u)).card ≤ 4 at hu
+  change v ∉ A ∧ (A.filter (G.Adj v)).card ≤ 4 at hv
+  by_contra hn
+  let pair : Finset V := {u, v}
+  have hInd : G.IsIndepSet (pair : Set V) := by
+    intro x hx y hy hxy hadj
+    change x ∈ pair at hx
+    change y ∈ pair at hy
+    simp only [pair, Finset.mem_insert, Finset.mem_singleton] at hx hy
+    rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+    · exact hxy rfl
+    · exact hn hadj
+    · exact hn hadj.symm
+    · exact hxy rfl
+  have hDis : Disjoint A pair := by
+    refine Finset.disjoint_left.mpr (fun x hx hp => ?_)
+    simp only [pair, Finset.mem_insert, Finset.mem_singleton] at hp
+    rcases hp with rfl | rfl
+    · exact hu.1 hx
+    · exact hv.1 hx
+  have hPair : pair.card = 2 := by simp [pair, hne]
+  have hCard : (A ∪ pair).card = 12 := by rw [Finset.card_union_of_disjoint hDis, hA, hPair]
+  have hUpper := induced_edge_count_split G A pair
+  have hSum : (∑ b ∈ pair, (A.filter (G.Adj b)).card) =
+      (A.filter (G.Adj u)).card + (A.filter (G.Adj v)).card := by
+    rw [show pair = insert u {v} from rfl, Finset.sum_insert (by simpa using hne),
+      Finset.sum_singleton]
+  rw [induced_edge_count_eq_zero G pair hInd, add_zero, hSum] at hUpper
+  have hLower := hDense (A ∪ pair) hCard
+  omega
+
+/-- In a hypothetical order-24 counterexample, the complement of any ten-set
+with at most three edges contains no odd simple cycle. -/
+theorem order24_sparse_ten_set_no_odd_cycle
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    {A : Finset V} (hA : A.card = 10)
+    (hSparse : (G.induce (A : Set V)).edgeFinset.card ≤ 3)
+    {n : ℕ} (hOdd : Odd n) (cycle : Fin n → V) (hInject : Function.Injective cycle)
+    (hOutside : ∀ i, cycle i ∉ A)
+    (hCycle : ∀ i, G.Adj (cycle i) (cycle (finRotate n i))) : False := by
+  let d (i : Fin n) := (A.filter (G.Adj (cycle i))).card
+  let P := Finset.univ.filter (fun i : Fin n => d i ≤ 4)
+  let L : Finset V := (Finset.univ \ A).filter (fun v => (A.filter (G.Adj v)).card ≤ 4)
+  let embedding : Fin n ↪ V := ⟨cycle, hInject⟩
+  have hLCl : G.IsClique (L : Set V) := by
+    apply (order24_sparse_ten_set_low_crossing_clique G hDense hA hSparse).subset
+    intro v hv
+    have hv' := Finset.mem_filter.mp (show v ∈ L from hv)
+    exact ⟨(Finset.mem_sdiff.mp hv'.1).2, hv'.2⟩
+  have hLCard : L.card ≤ 2 := by
+    by_contra! hMany
+    obtain ⟨T, hTL, hT⟩ := Finset.exists_subset_card_eq (by omega : 3 ≤ L.card)
+    exact hG T ⟨hLCl.subset (fun _ hx => hTL hx), hT⟩
+  have hMap : P.map embedding ⊆ L := by
+    intro v hv
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_map.mp hv
+    exact Finset.mem_filter.mpr
+      ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hOutside i⟩, (Finset.mem_filter.mp hi).2⟩
+  have hPCard := (Finset.card_le_card hMap).trans hLCard
+  rw [Finset.card_map] at hPCard
+  let penalty (i : Fin n) : ℕ := if d i ≤ 4 then 1 else 0
+  have hPenalty : (∑ i, penalty i) = P.card := by
+    simp only [penalty, P, Finset.card_filter]
+  have pointwise (i : Fin n) : 5 ≤ d i + penalty i := by
+    have hFour := order24_sparse_ten_set_crossing_lower_bound G hG hV hDense hA hSparse (hOutside i)
+    change 4 ≤ d i at hFour
+    by_cases h : d i ≤ 4 <;> simp only [penalty, h, if_true, if_false] <;> omega
+  have hLower : (∑ _i : Fin n, 5) ≤ ∑ i, (d i + penalty i) :=
+    Finset.sum_le_sum (fun i _ => pointwise i)
+  rw [Finset.sum_add_distrib, hPenalty] at hLower
+  have hUpper := cyclic_walk_crossing_bound G hG A cycle hCycle
+  rw [hA] at hUpper
+  change (∑ i, d i) ≤ 10 * (n / 2) at hUpper
+  simp at hLower
+  obtain ⟨k, hk⟩ := hOdd
+  omega
+
 /-- The complement of a minimally dense eleven-set has no odd cyclic walk
 of length below eleven. -/
 theorem order24_eleven_set_odd_walk_length
@@ -948,6 +1051,7 @@ theorem order24_at_most_one_low_of_dense
 end Erdos128CrossingDegrees
 
 #print axioms Erdos128CrossingDegrees.order24_eleven_set_edge_lower_bound
+#print axioms Erdos128CrossingDegrees.order24_sparse_ten_set_no_odd_cycle
 #print axioms Erdos128CrossingDegrees.order24_high_odd_walk_length
 #print axioms Erdos128CrossingDegrees.order24_eleven_set_odd_walk_length
 #print axioms Erdos128CrossingDegrees.eleven_cycle_incidence_degrees
