@@ -20,8 +20,14 @@ theorem common_neighbor_budget {pairs : ℕ}
   omega
 
 theorem low_degree_completion_budget (d : ℕ) (hd : d ≤ 5) :
-    110 * (24 - 3 * d) ≤ 11 * ((16 - d) * (15 - d)) := by
+    110 * (25 - 3 * d) < 12 * ((16 - d) * (15 - d)) := by
   interval_cases d <;> decide
+
+theorem four_vertices_two_marked_budget {a12 a13 a14 a23 a24 a34 : ℕ}
+    (h12 : a12 ≤ 1) (h13 : a13 ≤ 1) (h14 : a14 ≤ 1)
+    (h23 : a23 ≤ 1) (h24 : a24 ≤ 1) (h34 : a34 ≤ 2) :
+    a12 + a13 + a14 + a23 + a24 + a34 ≤ 7 := by
+  omega
 
 theorem sparse_half_budget {r inside added common : ℕ}
     (hInside : inside ≤ 6 + r) (hAdded : added + common ≤ 6)
@@ -34,4 +40,5 @@ end Erdos128Order24ThreeColours
 #print axioms Erdos128Order24ThreeColours.ordinary_vertex_budget
 #print axioms Erdos128Order24ThreeColours.common_neighbor_budget
 #print axioms Erdos128Order24ThreeColours.low_degree_completion_budget
+#print axioms Erdos128Order24ThreeColours.four_vertices_two_marked_budget
 #print axioms Erdos128Order24ThreeColours.sparse_half_budget
