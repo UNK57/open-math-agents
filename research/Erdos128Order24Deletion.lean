@@ -265,6 +265,80 @@ theorem remote_fifteen_edge_count (hSize : Fintype.card V = 15)
   simp [hSize] at hSum
   omega
 
+private theorem remote_sixteen_equality (hSize : Fintype.card V = 16)
+    (hTriangle : G.CliqueFree 3) (hMax : ∀ v, G.degree v ≤ 7)
+    (hNine : ∀ S : Finset V, S.card = 9 → 3 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hTen : ∀ S : Finset V, S.card = 10 → 7 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hEleven : ∀ S : Finset V, S.card = 11 → 12 ≤ (G.induce (S : Set V)).edgeFinset.card) :
+    30 ≤ G.edgeFinset.card ∧
+      (G.edgeFinset.card = 30 →
+        (∀ v, G.degree v = 3 ∨ G.degree v = 4) ∧
+        ∀ v, G.degree v = 3 → (∑ u ∈ G.neighborFinset v, G.degree u) = 12) := by
+  have h12 := induced_lower_succ (next := 15) G hEleven (by omega)
+  have h13 := induced_lower_succ (next := 18) G h12 (by omega)
+  have h14 := induced_lower_succ (next := 21) G h13 (by omega)
+  have h15 := induced_lower_succ (next := 25) G h14 (by omega)
+  have h16 := induced_lower_succ (next := 29) G h15 (by omega)
+  let lower (d : ℕ) := ([29, 25, 21, 18, 15, 12, 7, 3] : List ℕ)[d]?.getD 0
+  have hLocal (v : V) :
+      lower (G.degree v) ≤ (G.induce (↑(G.neighborFinset v)ᶜ : Set V)).edgeFinset.card := by
+    have hCard : (G.neighborFinset v)ᶜ.card = 16 - G.degree v := by
+      rw [Finset.card_compl, hSize, G.card_neighborFinset_eq_degree]
+    have hv := hMax v
+    interval_cases hd : G.degree v
+    · exact h16 _ (by simpa [hd] using hCard)
+    · exact h15 _ (by simpa [hd] using hCard)
+    · exact h14 _ (by simpa [hd] using hCard)
+    · exact h13 _ (by simpa [hd] using hCard)
+    · exact h12 _ (by simpa [hd] using hCard)
+    · exact hEleven _ (by simpa [hd] using hCard)
+    · exact hTen _ (by simpa [hd] using hCard)
+    · exact hNine _ (by simpa [hd] using hCard)
+  have hPointwise (v : V) : 4 * G.degree v + 15 ≤ G.degree v ^ 2 + lower (G.degree v) := by
+    have hv := hMax v
+    interval_cases hd : G.degree v <;> decide
+  have hLine :
+      (∑ v, (4 * G.degree v + 15)) = 4 * (2 * G.edgeFinset.card) + 16 * 15 := by
+    rw [Finset.sum_add_distrib, ← Finset.mul_sum, G.sum_degrees_eq_twice_card_edges]
+    simp [hSize]
+  have hUpper := neighborhood_deletion_sum G lower hTriangle hLocal
+  rw [hSize] at hUpper
+  have hBound := Finset.sum_le_sum (s := (Finset.univ : Finset V)) (fun v _ => hPointwise v)
+  rw [hLine] at hBound
+  refine ⟨by omega, fun hEdges => ?_⟩
+  have hDeq (v : V) : G.degree v = 3 ∨ G.degree v = 4 := by
+    by_contra! hne
+    have hStrictAt : 4 * G.degree v + 15 < G.degree v ^ 2 + lower (G.degree v) := by
+      have hv := hMax v
+      interval_cases hd : G.degree v <;> first | decide | omega
+    have hStrict := Finset.sum_lt_sum (s := (Finset.univ : Finset V))
+      (fun u _ => hPointwise u) ⟨v, Finset.mem_univ _, hStrictAt⟩
+    rw [hLine] at hStrict
+    omega
+  refine ⟨hDeq, fun v hv => ?_⟩
+  have hKeptSum (u : V) :
+      (∑ w ∈ G.neighborFinset u, G.degree w) + lower (G.degree u) ≤ 30 := by
+    have hi : G.IsIndepSet (↑(G.neighborFinset u) : Set V) := by
+      rw [G.coe_neighborFinset]
+      exact G.isIndepSet_neighborSet_of_triangleFree hTriangle u
+    have he := edge_count_delete_independent G _ hi
+    have hl := hLocal u
+    omega
+  have hExactCost (u : V) :
+      G.degree u ^ 2 + lower (G.degree u) = 4 * G.degree u + 15 := by
+    rcases hDeq u with hu | hu <;> rw [hu] <;> decide
+  have hFullSum :
+      (∑ u, ((∑ w ∈ G.neighborFinset u, G.degree w) + lower (G.degree u))) = 480 := by
+    rw [Finset.sum_add_distrib, sum_neighbors]
+    simp only [← pow_two, ← Finset.sum_add_distrib, hExactCost, hLine, hEdges]
+  have hTight : (∑ w ∈ G.neighborFinset v, G.degree w) + lower (G.degree v) = 30 := by
+    by_contra hne
+    have hStrict := Finset.sum_lt_sum (s := (Finset.univ : Finset V))
+      (fun u _ => hKeptSum u) ⟨v, Finset.mem_univ _, lt_of_le_of_ne (hKeptSum v) hne⟩
+    simp [hFullSum, hSize] at hStrict
+  have hLower : lower (G.degree v) = 18 := by rw [hv]; decide
+  omega
+
 omit [DecidableEq V] in
 /-- At 36 edges, some degree-four vertex attains its neighbor-sum bound. -/
 theorem remote_seventeen_tight_neighbor (hSize : Fintype.card V = 17)
@@ -375,6 +449,142 @@ theorem thirteen_cubic_after_isolate (hSize : Fintype.card V = 13)
   simp [Finset.sum_add_distrib, hSize] at hStrict
   omega
 
+private theorem cubic_neighborhood_complement (v : V)
+    {S : Finset V} (hS : S = (G.neighborFinset v)ᶜ) (hCard : S.card = 13)
+    (hEdges : (G.induce (S : Set V)).edgeFinset.card = 18) (hMax : ∀ u, G.degree u ≤ 5)
+    (hEleven : ∀ U : Finset V, U.card = 11 → 12 ≤ (G.induce (U : Set V)).edgeFinset.card) :
+    ∀ u : (S : Set V), u.val ≠ v → (G.induce (S : Set V)).degree u = 3 := by
+  have hSize : Fintype.card (S : Set V) = 13 := by
+    rw [← Set.toFinset_card, Finset.toFinset_coe, hCard]
+  have hKMax (u : (S : Set V)) : (G.induce (S : Set V)).degree u ≤ 5 := by
+    rw [induced_degree_eq_inter]
+    exact (Finset.card_le_card Finset.inter_subset_left).trans
+      (by rw [G.card_neighborFinset_eq_degree]; exact hMax u.val)
+  have hKEleven (U : Finset (S : Set V)) (hU : U.card = 11) :
+      12 ≤ ((G.induce (S : Set V)).induce (U : Set (S : Set V))).edgeFinset.card := by
+    rw [edge_count_induce_map]
+    apply hEleven
+    rwa [Finset.card_map]
+  have hvS : v ∈ S := by rw [hS]; exact Finset.mem_compl.mpr (by simp)
+  let root : (S : Set V) := ⟨v, hvS⟩
+  have hRoot : (G.induce (S : Set V)).degree root = 0 := by
+    rw [induced_degree_eq_inter]
+    change (G.neighborFinset v ∩ S).card = 0
+    rw [hS]
+    simp
+  intro u hu
+  exact thirteen_cubic_after_isolate (G.induce (S : Set V))
+    hSize hEdges hKMax hKEleven hRoot u (fun h => hu (congrArg Subtype.val h))
+
+/-- The sixteen-vertex lower bound from the three local density assumptions. -/
+theorem remote_sixteen_edge_count (hSize : Fintype.card V = 16)
+    (hTriangle : G.CliqueFree 3) (hMax : ∀ v, G.degree v ≤ 7)
+    (hNine : ∀ S : Finset V, S.card = 9 → 3 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hTen : ∀ S : Finset V, S.card = 10 → 7 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hEleven : ∀ S : Finset V, S.card = 11 → 12 ≤ (G.induce (S : Set V)).edgeFinset.card) :
+    31 ≤ G.edgeFinset.card := by
+  obtain ⟨hMinEdges, hEquality⟩ := remote_sixteen_equality G hSize hTriangle hMax hNine hTen hEleven
+  by_contra! hLower
+  have hEdges : G.edgeFinset.card = 30 := by omega
+  obtain ⟨hDegree, hTight⟩ := hEquality hEdges
+  have hFour (v : V) : G.degree v ≤ 4 := by rcases hDegree v with h | h <;> omega
+  have hExists : ∃ v, G.degree v = 3 := by
+    by_contra! hn
+    have hAll (v : V) : G.degree v = 4 := (hDegree v).resolve_left (hn v)
+    have hSum := G.sum_degrees_eq_twice_card_edges
+    simp [hAll, hSize, hEdges] at hSum
+  obtain ⟨v, hv⟩ := hExists
+  have hNeighborInd (u : V) : G.IsIndepSet (↑(G.neighborFinset u) : Set V) := by
+    rw [G.coe_neighborFinset]
+    exact G.isIndepSet_neighborSet_of_triangleFree hTriangle u
+  have hVNeighbor (u : V) (hu : u ∈ G.neighborFinset v) : G.degree u = 4 := by
+    by_contra hne
+    have hStrict := Finset.sum_lt_sum (s := G.neighborFinset v)
+      (fun z _ => hFour z) ⟨u, hu, lt_of_le_of_ne (hFour u) hne⟩
+    simp [G.card_neighborFinset_eq_degree, hv, hTight v hv] at hStrict
+  obtain ⟨w, hw⟩ := (show (G.neighborFinset v).Nonempty from
+    Finset.card_pos.mp (by rw [G.card_neighborFinset_eq_degree, hv]; decide))
+  have hvw := (G.mem_neighborFinset v w).mp hw
+  have hvw' := (G.mem_neighborFinset w v).mpr hvw.symm
+  let S := (G.neighborFinset v)ᶜ
+  have hS : S.card = 13 := by
+    rw [show S = (G.neighborFinset v)ᶜ from rfl, Finset.card_compl, hSize,
+      G.card_neighborFinset_eq_degree, hv]
+  have hRemaining : (G.induce (S : Set V)).edgeFinset.card = 18 := by
+    have he := edge_count_delete_independent G _ (hNeighborInd v)
+    rw [hTight v hv, hEdges] at he
+    exact Nat.add_right_cancel (show _ + 12 = 18 + 12 from he)
+  have hCubic := cubic_neighborhood_complement G v rfl hS hRemaining
+    (fun u => (hFour u).trans (by decide)) hEleven
+  let P := (G.neighborFinset v).erase w
+  let Q := (G.neighborFinset w).erase v
+  have hPCard : P.card = 2 := by
+    rw [show P = _ from rfl, Finset.card_erase_of_mem hw, G.card_neighborFinset_eq_degree, hv]
+  have hQCard : Q.card = 3 := by
+    rw [show Q = _ from rfl, Finset.card_erase_of_mem hvw', G.card_neighborFinset_eq_degree,
+      hVNeighbor w hw]
+  have hQStats (u : V) (hu : u ∈ Q) :
+      G.degree u = 4 ∧ (G.neighborFinset u ∩ G.neighborFinset v).card = 1 := by
+    have hum := (Finset.mem_erase.mp hu).2
+    have huw := (G.mem_neighborFinset w u).mp hum
+    have huS : u ∈ S := by
+      apply Finset.mem_compl.mpr
+      intro hun
+      exact hNeighborInd v hw hun huw.ne huw
+    have hInduced := hCubic ⟨u, huS⟩ (Finset.mem_erase.mp hu).1
+    rw [induced_degree_eq_inter] at hInduced
+    change (G.neighborFinset u ∩ S).card = 3 at hInduced
+    have hPartition := Finset.card_sdiff_add_card_inter (G.neighborFinset u) (G.neighborFinset v)
+    rw [Finset.sdiff_eq_inter_compl, G.card_neighborFinset_eq_degree] at hPartition
+    change (G.neighborFinset u ∩ S).card + _ = _ at hPartition
+    have hPos : 0 < (G.neighborFinset u ∩ G.neighborFinset v).card :=
+      Finset.card_pos.mpr ⟨w, Finset.mem_inter.mpr ⟨(G.mem_neighborFinset u w).mpr huw.symm, hw⟩⟩
+    have := hFour u
+    omega
+  have hNoCross (u z : V) (hu : u ∈ Q) (hz : z ∈ P) : ¬G.Adj u z := by
+    intro huz
+    have huw := (G.mem_neighborFinset w u).mp (Finset.mem_erase.mp hu).2
+    have hSubset : ({w, z} : Finset V) ⊆ G.neighborFinset u ∩ G.neighborFinset v := by
+      intro x hx
+      rcases Finset.mem_insert.mp hx with hxw | hx
+      · subst x
+        exact Finset.mem_inter.mpr ⟨(G.mem_neighborFinset u w).mpr huw.symm, hw⟩
+      · have : x = z := Finset.mem_singleton.mp hx
+        subst x
+        exact Finset.mem_inter.mpr ⟨(G.mem_neighborFinset u z).mpr huz, (Finset.mem_erase.mp hz).2⟩
+    have hLe := Finset.card_le_card hSubset
+    rw [Finset.card_pair ((Finset.mem_erase.mp hz).1.symm), (hQStats u hu).2] at hLe
+    omega
+  have hDisjoint : Disjoint P Q := by
+    apply Finset.disjoint_left.mpr
+    intro u huP huQ
+    have huw := (G.mem_neighborFinset w u).mp (Finset.mem_erase.mp huQ).2
+    exact hNeighborInd v hw (Finset.mem_erase.mp huP).2 huw.ne huw
+  let F := P ∪ Q
+  have hFCard : F.card = 5 := by
+    rw [show F = P ∪ Q from rfl, Finset.card_union_of_disjoint hDisjoint, hPCard, hQCard]
+  have hFInd : G.IsIndepSet (F : Set V) := by
+    intro u hu z hz hne hadj
+    rcases Finset.mem_union.mp hu with huP | huQ <;>
+      rcases Finset.mem_union.mp hz with hzP | hzQ
+    · exact hNeighborInd v (Finset.mem_erase.mp huP).2 (Finset.mem_erase.mp hzP).2 hne hadj
+    · exact hNoCross z u hzQ huP hadj.symm
+    · exact hNoCross u z huQ hzP hadj
+    · exact hNeighborInd w (Finset.mem_erase.mp huQ).2 (Finset.mem_erase.mp hzQ).2 hne hadj
+  have hFSum : (∑ u ∈ F, G.degree u) = 20 := by
+    calc
+      _ = ∑ _u ∈ F, 4 := by
+        apply Finset.sum_congr rfl
+        intro u hu
+        rcases Finset.mem_union.mp hu with huP | huQ
+        · exact hVNeighbor u (Finset.mem_erase.mp huP).2
+        · exact (hQStats u huQ).1
+      _ = _ := by simp [hFCard]
+  have hFC : Fᶜ.card = 11 := by rw [Finset.card_compl, hSize, hFCard]
+  have he := edge_count_delete_independent G F hFInd
+  have hl := hEleven _ hFC
+  omega
+
 /-- The 37-edge bound on seventeen vertices, using the sixteen-vertex bound. -/
 theorem remote_seventeen_edge_count (hSize : Fintype.card V = 17)
     (hTriangle : G.CliqueFree 3)
@@ -423,31 +633,11 @@ theorem remote_seventeen_edge_count (hSize : Fintype.card V = 17)
   have hS : S.card = 13 := by
     rw [show S = (G.neighborFinset v)ᶜ from rfl, Finset.card_compl, hSize,
       G.card_neighborFinset_eq_degree, hv]
-  have hKSize : Fintype.card (S : Set V) = 13 := by
-    rw [← Set.toFinset_card, Finset.toFinset_coe, hS]
   have hKEdges : K.edgeFinset.card = 18 := by
     have he := edge_count_delete_independent G _ (hNeighborInd v)
     change K.edgeFinset.card + _ = _ at he
     omega
-  have hKMax (u : (S : Set V)) : K.degree u ≤ 5 := by
-    change (G.induce (S : Set V)).degree u ≤ 5
-    rw [induced_degree_eq_inter]
-    exact (Finset.card_le_card Finset.inter_subset_left).trans
-      (by rw [G.card_neighborFinset_eq_degree]; exact hMax u.val)
-  have hKEleven (U : Finset (S : Set V)) (hU : U.card = 11) :
-      12 ≤ (K.induce (U : Set (S : Set V))).edgeFinset.card := by
-    change 12 ≤ ((G.induce (S : Set V)).induce (U : Set (S : Set V))).edgeFinset.card
-    rw [edge_count_induce_map]
-    apply hEleven
-    rwa [Finset.card_map]
-  have hvS : v ∈ S := Finset.mem_compl.mpr (by simp)
-  let root : (S : Set V) := ⟨v, hvS⟩
-  have hRoot : K.degree root = 0 := by
-    change (G.induce (S : Set V)).degree root = 0
-    rw [induced_degree_eq_inter]
-    change (G.neighborFinset v ∩ (G.neighborFinset v)ᶜ).card = 0
-    simp
-  have hCubic := thirteen_cubic_after_isolate K hKSize hKEdges hKMax hKEleven hRoot
+  have hCubic := cubic_neighborhood_complement G v rfl hS hKEdges hMax hEleven
   have hpExists : ∃ p ∈ G.neighborFinset v, G.degree p = 5 := by
     by_contra! hn
     have hSum := Finset.sum_le_sum (s := G.neighborFinset v)
@@ -489,9 +679,7 @@ theorem remote_seventeen_edge_count (hSize : Fintype.card V = 17)
         apply Finset.sum_congr rfl
         intro u hu
         apply hCubic
-        intro he
-        have hne := (Finset.mem_erase.mp (hT (Finset.mem_subtype.mp hu))).1
-        exact hne (congrArg Subtype.val he)
+        exact (Finset.mem_erase.mp (hT (Finset.mem_subtype.mp hu))).1
       _ = _ := by simp [hTSubCard]
   have hRemain := edge_count_delete_independent K Tsub hTInd
   rw [hTSum, hKEdges] at hRemain
@@ -542,6 +730,212 @@ theorem remote_seventeen_edge_count (hSize : Fintype.card V = 17)
   have := hEleven W hW
   omega
 
+omit [Fintype V] [DecidableEq V] in
+private theorem induced_preserves_edge_bound (S : Finset V) (size lower : ℕ)
+    (hBound : ∀ T : Finset V, T.card = size → lower ≤ (G.induce (T : Set V)).edgeFinset.card) :
+    ∀ T : Finset (S : Set V), T.card = size →
+      lower ≤ ((G.induce (S : Set V)).induce (T : Set (S : Set V))).edgeFinset.card := by
+  intro T hT
+  rw [edge_count_induce_map]
+  apply hBound
+  rwa [Finset.card_map]
+
+private theorem induced_preserves_max_degree (S : Finset V) (upper : ℕ)
+    (hMax : ∀ v, G.degree v ≤ upper) (u : (S : Set V)) :
+    (G.induce (S : Set V)).degree u ≤ upper := by
+  rw [induced_degree_eq_inter]
+  exact (Finset.card_le_card Finset.inter_subset_left).trans
+    (by rw [G.card_neighborFinset_eq_degree]; exact hMax u.val)
+
+/-- The 37-edge bound with no intervening bound assumed. -/
+theorem remote_seventeen_edge_count_from_densities (hSize : Fintype.card V = 17)
+    (hTriangle : G.CliqueFree 3) (hMax : ∀ v, G.degree v ≤ 7)
+    (hNine : ∀ S : Finset V, S.card = 9 → 3 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hTen : ∀ S : Finset V, S.card = 10 → 7 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hEleven : ∀ S : Finset V, S.card = 11 → 12 ≤ (G.induce (S : Set V)).edgeFinset.card) :
+    37 ≤ G.edgeFinset.card := by
+  apply remote_seventeen_edge_count G hSize hTriangle hEleven
+  intro S hS
+  apply remote_sixteen_edge_count (G.induce (S : Set V))
+  · rw [← Set.toFinset_card, Finset.toFinset_coe, hS]
+  · rw [G.cliqueFree_induce_iff]
+    exact fun T _ ht => hTriangle T ht
+  · exact induced_preserves_max_degree G S 7 hMax
+  · exact induced_preserves_edge_bound G S 9 3 hNine
+  · exact induced_preserves_edge_bound G S 10 7 hTen
+  · exact induced_preserves_edge_bound G S 11 12 hEleven
+
+def remoteEdgeFloor (n : ℕ) : ℕ :=
+  ([26, 31, 37, 42, 47] : List ℕ)[n - 15]?.getD 0
+
+private theorem ambient_deletion_bound {n lower : ℕ} (hSize : Fintype.card V = n + 1)
+    (hBound : ∀ S : Finset V, S.card = n → lower ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (v : V) :
+    lower ≤ (G.induce ({v}ᶜ : Set V)).edgeFinset.card := by
+  have hc : ({v} : Finset V)ᶜ.card = n := by
+    rw [Finset.card_compl, hSize, Finset.card_singleton]
+    omega
+  have hOriginal := hBound _ hc
+  have hFinset := edge_count_delete_independent G ({v} : Finset V) (by simp)
+  rw [Finset.sum_singleton] at hFinset
+  have hSet := G.card_edgeFinset_induce_compl_singleton v
+  rw [G.card_edgeFinset_deleteIncidenceSet] at hSet
+  omega
+
+/-- Local density bounds at every nonneighborhood order used in the order-24 proof. -/
+theorem remote_edge_count_by_order (hSizeMin : 15 ≤ Fintype.card V)
+    (hSizeMax : Fintype.card V ≤ 19) (hTriangle : G.CliqueFree 3)
+    (hMax : ∀ v, G.degree v ≤ 7)
+    (hNine : ∀ S : Finset V, S.card = 9 → 3 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hTen : ∀ S : Finset V, S.card = 10 → 7 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hEleven : ∀ S : Finset V, S.card = 11 → 12 ≤ (G.induce (S : Set V)).edgeFinset.card) :
+    remoteEdgeFloor (Fintype.card V) ≤ G.edgeFinset.card := by
+  have hTriangleInduce (S : Finset V) : (G.induce (S : Set V)).CliqueFree 3 := by
+    rw [G.cliqueFree_induce_iff]
+    exact fun T _ ht => hTriangle T ht
+  have h17 (S : Finset V) (hS : S.card = 17) : 37 ≤ (G.induce (S : Set V)).edgeFinset.card := by
+    apply remote_seventeen_edge_count_from_densities (G.induce (S : Set V))
+    · rw [← Set.toFinset_card, Finset.toFinset_coe, hS]
+    · exact hTriangleInduce S
+    · exact induced_preserves_max_degree G S 7 hMax
+    · exact induced_preserves_edge_bound G S 9 3 hNine
+    · exact induced_preserves_edge_bound G S 10 7 hTen
+    · exact induced_preserves_edge_bound G S 11 12 hEleven
+  have h18 := induced_lower_succ (next := 42) G h17 (by omega)
+  have hs : Fintype.card V = 15 ∨ Fintype.card V = 16 ∨ Fintype.card V = 17 ∨
+      Fintype.card V = 18 ∨ Fintype.card V = 19 := by omega
+  rcases hs with hSize | hSize | hSize | hSize | hSize
+  · calc
+      remoteEdgeFloor (Fintype.card V) = 26 := by rw [hSize]; rfl
+      _ ≤ G.edgeFinset.card := remote_fifteen_edge_count G hSize hTriangle hMax hNine hTen hEleven
+  · calc
+      remoteEdgeFloor (Fintype.card V) = 31 := by rw [hSize]; rfl
+      _ ≤ G.edgeFinset.card := remote_sixteen_edge_count G hSize hTriangle hMax hNine hTen hEleven
+  · calc
+      remoteEdgeFloor (Fintype.card V) = 37 := by rw [hSize]; rfl
+      _ ≤ G.edgeFinset.card :=
+        remote_seventeen_edge_count_from_densities G hSize hTriangle hMax hNine hTen hEleven
+  · have hAvg := vertex_deletion_average G 37 (ambient_deletion_bound G hSize h17)
+    rw [hSize] at hAvg ⊢
+    change 42 ≤ G.edgeFinset.card
+    omega
+  · have hAvg := vertex_deletion_average G 42 (ambient_deletion_bound G hSize h18)
+    rw [hSize] at hAvg ⊢
+    change 47 ≤ G.edgeFinset.card
+    omega
+
+private theorem edge_count_insert_isolate (T : Finset V) (r : V) (hr : r ∉ T)
+    (hIsolated : ∀ u ∈ T, ¬G.Adj r u) :
+    (G.induce (↑(insert r T) : Set V)).edgeFinset.card =
+      (G.induce (T : Set V)).edgeFinset.card := by
+  let W := insert r T
+  let root : (W : Set V) := ⟨r, Finset.mem_insert_self _ _⟩
+  have hDegree : (G.induce (W : Set V)).degree root = 0 := by
+    rw [induced_degree_eq_inter]
+    apply Finset.card_eq_zero.mpr
+    apply Finset.eq_empty_iff_forall_notMem.mpr
+    intro u hu
+    obtain ⟨hun, huw⟩ := Finset.mem_inter.mp hu
+    have hadj := (G.mem_neighborFinset r u).mp hun
+    rcases Finset.mem_insert.mp huw with hur | huT
+    · subst u; exact G.irrefl hadj
+    · exact hIsolated u huT hadj
+  have hDelete := (G.induce (W : Set V)).card_edgeFinset_induce_compl_singleton root
+  rw [(G.induce (W : Set V)).card_edgeFinset_deleteIncidenceSet, hDegree,
+    edge_count_induce_erase] at hDelete
+  have hErase : W.erase root.val = T := Finset.erase_insert hr
+  rw [hErase, Nat.sub_zero] at hDelete
+  exact hDelete.symm
+
+set_option maxHeartbeats 800000 in
+/-- In the order-24 small-independence branch, the induced density assumptions
+and maximal triangle-freeness force at least 75 edges. -/
+theorem order24_edge_count (hSize : Fintype.card V = 24)
+    (hTriangle : G.CliqueFree 3)
+    (hMin : ∀ v, 4 ≤ G.degree v) (hMax : ∀ v, G.degree v ≤ 8)
+    (hMaximal : ∀ r u, r ≠ u → ¬G.Adj r u → ∃ w, G.Adj r w ∧ G.Adj u w)
+    (hTen : ∀ S : Finset V, S.card = 10 → 3 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hEleven : ∀ S : Finset V, S.card = 11 → 7 ≤ (G.induce (S : Set V)).edgeFinset.card)
+    (hTwelve : ∀ S : Finset V, S.card = 12 → 12 ≤ (G.induce (S : Set V)).edgeFinset.card) :
+    75 ≤ G.edgeFinset.card := by
+  let lower (d : ℕ) := remoteEdgeFloor (23 - d)
+  have hLocal (r : V) : lower (G.degree r) ≤
+      (G.induce (↑(G.neighborFinset r)ᶜ : Set V)).edgeFinset.card := by
+    let S := (G.neighborFinset r)ᶜ
+    have hrS : r ∈ S := Finset.mem_compl.mpr (by simp)
+    let H := S.erase r
+    have hSizeH : Fintype.card (H : Set V) = 23 - G.degree r := by
+      rw [← Set.toFinset_card, Finset.toFinset_coe]
+      change (S.erase r).card = _
+      rw [Finset.card_erase_of_mem hrS, show S = (G.neighborFinset r)ᶜ from rfl,
+        Finset.card_compl, hSize, G.card_neighborFinset_eq_degree]
+      omega
+    have hNo (u : V) (hu : u ∈ H) : ¬G.Adj r u := by
+      intro hadj
+      exact Finset.mem_compl.mp (Finset.mem_erase.mp hu).2 ((G.mem_neighborFinset r u).mpr hadj)
+    have hHEdges :
+        (G.induce (H : Set V)).edgeFinset.card = (G.induce (S : Set V)).edgeFinset.card := by
+      let root : (S : Set V) := ⟨r, hrS⟩
+      have hDegree : (G.induce (S : Set V)).degree root = 0 := by
+        rw [induced_degree_eq_inter]
+        change (G.neighborFinset r ∩ (G.neighborFinset r)ᶜ).card = 0
+        simp
+      have hDelete := (G.induce (S : Set V)).card_edgeFinset_induce_compl_singleton root
+      rw [(G.induce (S : Set V)).card_edgeFinset_deleteIncidenceSet, hDegree,
+        edge_count_induce_erase, Nat.sub_zero] at hDelete
+      exact hDelete
+    change lower (G.degree r) ≤ (G.induce (S : Set V)).edgeFinset.card
+    rw [← hHEdges]
+    have hHTriangle : (G.induce (H : Set V)).CliqueFree 3 := by
+      rw [G.cliqueFree_induce_iff]
+      exact fun T _ ht => hTriangle T ht
+    have hHMax (u : (H : Set V)) : (G.induce (H : Set V)).degree u ≤ 7 := by
+      obtain ⟨w, hrw, huw⟩ := hMaximal r u.val (Finset.mem_erase.mp u.prop).1.symm
+        (hNo u.val u.prop)
+      have hw : w ∈ G.neighborFinset u.val := (G.mem_neighborFinset u.val w).mpr huw
+      have hwH : w ∉ H := fun h => hNo w h hrw
+      have hSubset : G.neighborFinset u.val ∩ H ⊆ (G.neighborFinset u.val).erase w := by
+        intro x hx
+        obtain ⟨hxn, hxH⟩ := Finset.mem_inter.mp hx
+        exact Finset.mem_erase.mpr ⟨fun h => hwH (h ▸ hxH), hxn⟩
+      have hCard := Finset.card_le_card hSubset
+      rw [Finset.card_erase_of_mem hw, G.card_neighborFinset_eq_degree] at hCard
+      rw [induced_degree_eq_inter]
+      have := hMax u.val
+      omega
+    have hPreserve (k b : ℕ)
+        (hBound : ∀ T : Finset V, T.card = k + 1 → b ≤ (G.induce (T : Set V)).edgeFinset.card) :
+        ∀ T : Finset (H : Set V), T.card = k →
+          b ≤ ((G.induce (H : Set V)).induce (T : Set (H : Set V))).edgeFinset.card := by
+      intro T hT
+      rw [edge_count_induce_map]
+      let U := T.map (Function.Embedding.subtype (· ∈ (H : Set V)))
+      have hU : U ⊆ H := by
+        intro u hu
+        obtain ⟨x, _, hxu⟩ := Finset.mem_map.mp hu
+        change x.val = u at hxu
+        exact hxu ▸ x.prop
+      have hr : r ∉ U := fun h => (Finset.mem_erase.mp (hU h)).1 rfl
+      have hCard : (insert r U).card = k + 1 := by rw [Finset.card_insert_of_notMem hr, Finset.card_map, hT]
+      have hE := hBound (insert r U) hCard
+      rw [edge_count_insert_isolate G U r hr (fun u hu => hNo u (hU hu))] at hE
+      exact hE
+    have hEdgeBound := remote_edge_count_by_order (G.induce (H : Set V))
+      (by rw [hSizeH]; have := hMax r; omega)
+      (by rw [hSizeH]; have := hMin r; omega) hHTriangle hHMax
+      (hPreserve 9 3 hTen) (hPreserve 10 7 hEleven) (hPreserve 11 12 hTwelve)
+    rw [hSizeH] at hEdgeBound
+    exact hEdgeBound
+  have hPointwise (v : V) : 7 * G.degree v + 31 ≤ G.degree v ^ 2 + lower (G.degree v) := by
+    have := hMin v
+    have := hMax v
+    interval_cases hDeg : G.degree v <;> decide
+  have hSum := (Finset.sum_le_sum (s := (Finset.univ : Finset V)) (fun v _ => hPointwise v)).trans
+    (neighborhood_deletion_sum G lower hTriangle hLocal)
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum, G.sum_degrees_eq_twice_card_edges, hSize] at hSum
+  simp [hSize] at hSum
+  omega
+
 /-- The degree-sum bound for a fifteen-vertex nonneighborhood. -/
 theorem remote_fifteen_budget (m n0 n1 n2 n3 n4 n5 n6 n7 : ℕ)
     (hSize : n0 + n1 + n2 + n3 + n4 + n5 + n6 + n7 = 15)
@@ -583,9 +977,13 @@ end Erdos128Order24Deletion
 #print axioms Erdos128Order24Deletion.neighborhood_deletion_sum
 #print axioms Erdos128Order24Deletion.vertex_deletion_average
 #print axioms Erdos128Order24Deletion.remote_fifteen_edge_count
+#print axioms Erdos128Order24Deletion.remote_sixteen_edge_count
 #print axioms Erdos128Order24Deletion.remote_seventeen_tight_neighbor
 #print axioms Erdos128Order24Deletion.thirteen_cubic_after_isolate
 #print axioms Erdos128Order24Deletion.remote_seventeen_edge_count
+#print axioms Erdos128Order24Deletion.remote_seventeen_edge_count_from_densities
+#print axioms Erdos128Order24Deletion.remote_edge_count_by_order
+#print axioms Erdos128Order24Deletion.order24_edge_count
 #print axioms Erdos128Order24Deletion.remote_fifteen_budget
 #print axioms Erdos128Order24Deletion.order24_profile
 #print axioms Erdos128Order24Deletion.order24_profile_after_remote_seventeen

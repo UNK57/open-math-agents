@@ -16,10 +16,10 @@ Take a tight degree-four vertex \(v\). The graph \(K=H-N(v)\) has thirteen verti
 
 The four neighbors of \(v\) in \(H\) have degrees summing to 18. Since their degrees are at most five, one such neighbor \(p\) has degree five. Its four neighbors other than \(v\) lie in \(C\) by triangle-freeness. They are independent. Delete three of them from \(C\), leaving nine vertices and exactly nine edges. With \(v\) and \(p\) added, the resulting eleven-set has nine edges from \(C\), the edge \(vp\), and one edge from \(p\) to the fourth neighbor. This contradicts the eleven-set lower bound.
 
-The theorem `remote_seventeen_edge_count` in Erdos128Order24Deletion.lean verifies this graph argument from the sixteen-vertex bound and the eleven-set hypothesis. It uses only the standard axioms of Lean and Mathlib.
+The theorem `remote_seventeen_edge_count_from_densities` in Erdos128Order24Deletion.lean verifies this argument, including the sixteen-vertex bound, from the triangle, degree and induced-density hypotheses. It uses only the standard axioms of Lean and Mathlib.
 
 ## Consequences at order 24
 
 Assume a maximal triangle-free counterexample on 24 vertices has independence number at most eight. Each proper nonneighbor graph of a vertex has maximum degree at most seven and the same bounds on nine-, ten- and eleven-sets. The nonneighbor lower bounds for orders fifteen through nineteen are now \(26,31,37,42,47\). The first two were proved separately, and the last two follow from the seventeen-vertex result by deletion averaging.
 
-For degrees four through eight, the costs \(d^2+L(23-d)\) are \(63,67,73,80,90\). Each is at least \(7d+31\). Summing over the 24 vertices yields \(24m\ge14m+744\), so \(m\ge75\). The maximum-degree-six case is excluded since such a graph has at most 72 edges. If \(m=75\), the degree counts satisfy \(4n_4+n_5+3n_8\le6\).
+For degrees four through eight, the costs \(d^2+L(23-d)\) are \(63,67,73,80,90\). Each is at least \(7d+31\). Summing over the 24 vertices yields \(24m\ge14m+744\), so \(m\ge75\). The maximum-degree-six case is excluded since such a graph has at most 72 edges. If \(m=75\), the degree counts satisfy \(4n_4+n_5+3n_8\le6\). The theorem `order24_edge_count` in the same file verifies the graph argument from maximality, the degree bounds and the induced-density assumptions in the full graph.
