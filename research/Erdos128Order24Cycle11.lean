@@ -1,4 +1,6 @@
 import Mathlib.Data.List.Range
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Tactic
 
 /-!
 For the order-24 sparse-half problem, an induced 11-cycle and an independent
@@ -107,7 +109,54 @@ theorem exceptional_row_representatives (mask : Nat) (hmask : mask < 2048)
   rw [if_pos ⟨hsize, hInd⟩] at h
   exact List.any_eq_true.mp h
 
+open scoped BigOperators
+
+/-- Incidences contributed by the five-vertex row types. A row starting
+at i consists of i, i+2, i+4, i+6 and i+8. -/
+def columnTotals (counts : Fin 11 → ℤ) (i : Fin 11) : ℤ :=
+  counts i + counts (i + 9) + counts (i + 7) + counts (i + 5) + counts (i + 3)
+
+theorem column_difference (counts : Fin 11 → ℤ) (i : Fin 11) :
+    columnTotals counts i - columnTotals counts (i + 9) = counts i - counts (i + 1) := by
+  simp only [columnTotals, add_assoc,
+    show (9 + 9 : Fin 11) = 7 by decide,
+    show (9 + 7 : Fin 11) = 5 by decide,
+    show (9 + 5 : Fin 11) = 3 by decide,
+    show (9 + 3 : Fin 11) = 1 by decide]
+  ring
+
+/-- Given the column totals and total number of rows, the multiplicities
+of the five-vertex row types are determined uniquely. -/
+theorem column_totals_determine_counts (a b : Fin 11 → ℤ)
+    (hcol : ∀ i, columnTotals a i = columnTotals b i)
+    (hcount : (∑ i, a i) = ∑ i, b i) : a = b := by
+  let d (i : Fin 11) := a i - b i
+  have hStep (i : Fin 11) : d (i + 1) = d i := by
+    have h : a i - a (i + 1) = b i - b (i + 1) := by
+      rw [← column_difference, hcol i, hcol (i + 9), column_difference]
+    dsimp only [d]
+    linarith
+  have hConstNat (n : Nat) (hn : n < 11) : d ⟨n, hn⟩ = d 0 := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      have hn' : n < 11 := by omega
+      have hnext : (⟨n, hn'⟩ : Fin 11) + 1 = ⟨n + 1, hn⟩ := by
+        apply Fin.ext
+        simp [Fin.val_add, Nat.mod_eq_of_lt hn]
+      rw [← hnext, hStep, ih hn']
+  have hConst (i : Fin 11) : d i = d 0 := hConstNat i.val i.isLt
+  have hsum : (∑ i, d i) = 0 := by simpa [d, Finset.sum_sub_distrib] using sub_eq_zero.mpr hcount
+  have hvanish : d 0 = 0 := by
+    have h : (∑ _i : Fin 11, d 0) = 0 := by
+      rw [← Finset.sum_congr rfl (fun i (_ : i ∈ (Finset.univ : Finset (Fin 11))) => hConst i), hsum]
+    norm_num at h
+    omega
+  funext i
+  exact sub_eq_zero.mp ((hConst i).trans hvanish)
+
 end Erdos128Order24Cycle11
 
 #print axioms Erdos128Order24Cycle11.has_sparse_half
 #print axioms Erdos128Order24Cycle11.exceptional_row_representatives
+#print axioms Erdos128Order24Cycle11.column_totals_determine_counts

@@ -618,13 +618,12 @@ theorem order24_at_most_one_low
   obtain ⟨W, hW, hEdges⟩ := hSparse
   exact (not_lt_of_ge hEdges) (hDense W hW)
 
-/-- The ten-set pruning argument of GP19991: at order 24 an independence
-bound of nine and density on every 12-set force at least two edges on every
-10-set. This holds even when the 10-set itself is not independent. -/
+/-- The ten-set pruning argument of GP19991: at order 24 density on every
+12-set forces at least two edges on every 10-set. The 10-set itself need
+not be independent. -/
 theorem order24_ten_set_edge_lower_bound
     [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
     (hV : Fintype.card V = 24)
-    (hα : ∀ A : Finset V, G.IsIndepSet (A : Set V) → A.card ≤ 9)
     (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
     (A : Finset V) (hA : A.card = 10) :
     2 ≤ (G.induce (A : Set V)).edgeFinset.card := by
@@ -681,7 +680,13 @@ theorem order24_ten_set_edge_lower_bound
     by_contra! hmany
     obtain ⟨T, hTL, hT⟩ := Finset.exists_subset_card_eq (by omega : 3 ≤ L.card)
     exact hG T ⟨hLCl.subset (fun _ hx => hTL hx), hT⟩
-  have hH := hα H hHInd
+  have hH : H.card ≤ 11 := by
+    by_contra! hmany
+    obtain ⟨T, hTH, hT⟩ := Finset.exists_subset_card_eq (by omega : 12 ≤ H.card)
+    have hIndT : G.IsIndepSet (T : Set V) := hHInd.mono (fun _ hx => hTH hx)
+    have h := hDense T hT
+    rw [induced_edge_count_eq_zero G T hIndT] at h
+    omega
   have hCover : S ⊆ L ∪ H := by
     intro v hv
     by_cases h : d v ≤ 5
@@ -690,6 +695,29 @@ theorem order24_ten_set_edge_lower_bound
   have h := Finset.card_le_card hCover
   have h' := Finset.card_union_le L H
   omega
+
+/-- The independence bound needed in the order-24 pruning deductions
+follows from the dense-half hypothesis itself. -/
+theorem order24_independent_sets_le_nine
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    (A : Finset V) (hInd : G.IsIndepSet (A : Set V)) : A.card ≤ 9 := by
+  by_contra! hmany
+  obtain ⟨T, hTA, hT⟩ := Finset.exists_subset_card_eq (by omega : 10 ≤ A.card)
+  have hIndT : G.IsIndepSet (T : Set V) := hInd.mono (fun _ hx => hTA hx)
+  have h := order24_ten_set_edge_lower_bound G hG hV hDense T hT
+  rw [induced_edge_count_eq_zero G T hIndT] at h
+  omega
+
+theorem order24_at_most_one_low_of_dense
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24) (I : Finset V) (hI : I.card = 9)
+    (hInd : G.IsIndepSet (I : Set V))
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card) :
+    (((Finset.univ \ I).filter fun v => (I.filter (G.Adj v)).card ≤ 3) : Finset V).card ≤ 1 :=
+  order24_at_most_one_low G hG hV I hI hInd
+    (order24_independent_sets_le_nine G hG hV hDense) hDense
 
 end Erdos128CrossingDegrees
 
@@ -706,3 +734,5 @@ end Erdos128CrossingDegrees
 #print axioms Erdos128CrossingDegrees.order24_at_most_one_low
 
 #print axioms Erdos128CrossingDegrees.order24_ten_set_edge_lower_bound
+
+#print axioms Erdos128CrossingDegrees.order24_at_most_one_low_of_dense
