@@ -308,13 +308,14 @@ theorem sparse_half_of_nonadjacent_low_pair
   rw [Finset.sum_insert hxB, Finset.sum_insert hyQ, hQSum, ← add_assoc, hLDegree, hRcard]
   omega
 
-private theorem induced_edge_count_le [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
-    (A B : Finset V) (hA : G.IsIndepSet (A : Set V)) :
+private theorem induced_edge_count_split [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (A B : Finset V) :
     (G.induce (↑(A ∪ B) : Set V)).edgeFinset.card ≤
-      (G.induce (B : Set V)).edgeFinset.card + ∑ b ∈ B, (A.filter (G.Adj b)).card := by
-  let internal := G.edgeFinset.filter (fun e => e.toFinset ⊆ B)
+      ((G.induce (A : Set V)).edgeFinset.card + (G.induce (B : Set V)).edgeFinset.card) +
+        ∑ b ∈ B, (A.filter (G.Adj b)).card := by
+  let internal (T : Finset V) := G.edgeFinset.filter (fun e => e.toFinset ⊆ T)
   let crossing (b : V) := (A.filter (G.Adj b)).image (fun a => s(b, a))
-  have hCover : G.edgeFinset.filter (fun e => e.toFinset ⊆ A ∪ B) ⊆ internal ∪ B.biUnion crossing := by
+  have hCover : internal (A ∪ B) ⊆ (internal A ∪ internal B) ∪ B.biUnion crossing := by
     intro e
     refine Sym2.inductionOn e ?_
     intro u v he
@@ -323,24 +324,34 @@ private theorem induced_edge_count_le [Fintype V] (G : SimpleGraph V) [Decidable
     have hu := Finset.mem_union.mp (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_left u v)))
     have hv := Finset.mem_union.mp (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_right u v)))
     rcases hu with hu | hu <;> rcases hv with hv | hv
-    · exact (hA hu hv hadj.ne hadj).elim
-    · exact Finset.mem_union_right internal
-        (Finset.mem_biUnion.mpr ⟨v, hv, Finset.mem_image.mpr
-          ⟨u, Finset.mem_filter.mpr ⟨hu, hadj.symm⟩, Sym2.eq_swap⟩⟩)
-    · exact Finset.mem_union_right internal
-        (Finset.mem_biUnion.mpr ⟨u, hu, Finset.mem_image.mpr
-          ⟨v, Finset.mem_filter.mpr ⟨hv, hadj⟩, rfl⟩⟩)
     · apply Finset.mem_union_left (B.biUnion crossing)
+      apply Finset.mem_union_left (internal B)
       refine Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp he).1, ?_⟩
       intro z hz
       rcases Sym2.mem_iff.mp (Sym2.mem_toFinset.mp hz) with rfl | rfl
       · exact hu
       · exact hv
-  rw [← card_filter_edgeFinset_toFinset_subset, ← card_filter_edgeFinset_toFinset_subset]
+    · exact Finset.mem_union_right (internal A ∪ internal B)
+        (Finset.mem_biUnion.mpr ⟨v, hv, Finset.mem_image.mpr
+          ⟨u, Finset.mem_filter.mpr ⟨hu, hadj.symm⟩, Sym2.eq_swap⟩⟩)
+    · exact Finset.mem_union_right (internal A ∪ internal B)
+        (Finset.mem_biUnion.mpr ⟨u, hu, Finset.mem_image.mpr
+          ⟨v, Finset.mem_filter.mpr ⟨hv, hadj⟩, rfl⟩⟩)
+    · apply Finset.mem_union_left (B.biUnion crossing)
+      apply Finset.mem_union_right (internal A)
+      refine Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp he).1, ?_⟩
+      intro z hz
+      rcases Sym2.mem_iff.mp (Sym2.mem_toFinset.mp hz) with rfl | rfl
+      · exact hu
+      · exact hv
+  rw [← card_filter_edgeFinset_toFinset_subset, ← card_filter_edgeFinset_toFinset_subset,
+    ← card_filter_edgeFinset_toFinset_subset]
   calc
-    _ ≤ (internal ∪ B.biUnion crossing).card := Finset.card_le_card hCover
-    _ ≤ internal.card + (B.biUnion crossing).card := Finset.card_union_le _ _
-    _ ≤ internal.card + ∑ b ∈ B, (crossing b).card :=
+    _ ≤ ((internal A ∪ internal B) ∪ B.biUnion crossing).card := Finset.card_le_card hCover
+    _ ≤ (internal A ∪ internal B).card + (B.biUnion crossing).card := Finset.card_union_le _ _
+    _ ≤ (internal A).card + (internal B).card + (B.biUnion crossing).card :=
+      Nat.add_le_add_right (Finset.card_union_le _ _) _
+    _ ≤ (internal A).card + (internal B).card + ∑ b ∈ B, (crossing b).card :=
       Nat.add_le_add_left Finset.card_biUnion_le _
     _ ≤ _ := Nat.add_le_add_left (Finset.sum_le_sum (fun _ _ => Finset.card_image_le)) _
 
@@ -354,6 +365,12 @@ private theorem induced_edge_count_eq_zero [Fintype V] (G : SimpleGraph V) [Deci
   have hadj : G.Adj u v := mem_edgeFinset.mp he
   exact hB (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_left u v)))
     (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_right u v))) hadj.ne hadj
+
+private theorem induced_edge_count_le [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (A B : Finset V) (hA : G.IsIndepSet (A : Set V)) :
+    (G.induce (↑(A ∪ B) : Set V)).edgeFinset.card ≤
+      (G.induce (B : Set V)).edgeFinset.card + ∑ b ∈ B, (A.filter (G.Adj b)).card := by
+  simpa only [induced_edge_count_eq_zero G A hA, zero_add] using induced_edge_count_split G A B
 
 private theorem triple_edges_le [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
     {x y : V} (hnxy : ¬ G.Adj x y) (z : V) :
@@ -601,6 +618,79 @@ theorem order24_at_most_one_low
   obtain ⟨W, hW, hEdges⟩ := hSparse
   exact (not_lt_of_ge hEdges) (hDense W hW)
 
+/-- The ten-set pruning argument of GP19991: at order 24 an independence
+bound of nine and density on every 12-set force at least two edges on every
+10-set. This holds even when the 10-set itself is not independent. -/
+theorem order24_ten_set_edge_lower_bound
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24)
+    (hα : ∀ A : Finset V, G.IsIndepSet (A : Set V) → A.card ≤ 9)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    (A : Finset V) (hA : A.card = 10) :
+    2 ≤ (G.induce (A : Set V)).edgeFinset.card := by
+  by_contra! hSparse
+  let S := Finset.univ \ A
+  let d (v : V) := (A.filter (G.Adj v)).card
+  let L := S.filter (fun v => d v ≤ 5)
+  let H := S.filter (fun v => 6 ≤ d v)
+  have hS : S.card = 14 := by
+    rw [show S = Finset.univ \ A from rfl, Finset.card_sdiff_of_subset (Finset.subset_univ _),
+      Finset.card_univ, hV, hA]
+  have hHInd : G.IsIndepSet (H : Set V) := by
+    intro u hu v hv _ ha
+    have hdu : 6 ≤ d u := (Finset.mem_filter.mp hu).2
+    have hdv : 6 ≤ d v := (Finset.mem_filter.mp hv).2
+    have hCross : d u + d v ≤ A.card := crossing_sum_le G hG A ha
+    omega
+  have hLCl : G.IsClique (L : Set V) := by
+    intro u hu v hv hne
+    by_contra hn
+    obtain ⟨huS, hdu⟩ := Finset.mem_filter.mp hu
+    obtain ⟨hvS, hdv⟩ := Finset.mem_filter.mp hv
+    have huA := (Finset.mem_sdiff.mp huS).2
+    have hvA := (Finset.mem_sdiff.mp hvS).2
+    let B : Finset V := {u, v}
+    have hB : B.card = 2 := by simp [B, hne]
+    have hBInd : G.IsIndepSet (B : Set V) := by
+      intro x hx y hy hxy hadj
+      change x ∈ B at hx
+      change y ∈ B at hy
+      simp only [B, Finset.mem_insert, Finset.mem_singleton] at hx hy
+      rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+      · exact hxy rfl
+      · exact hn hadj
+      · exact hn hadj.symm
+      · exact hxy rfl
+    have hDis : Disjoint A B := by
+      refine Finset.disjoint_left.mpr (fun x hx hBx => ?_)
+      simp only [B, Finset.mem_insert, Finset.mem_singleton] at hBx
+      rcases hBx with rfl | rfl
+      · exact huA hx
+      · exact hvA hx
+    have hCard : (A ∪ B).card = 12 := by rw [Finset.card_union_of_disjoint hDis, hA, hB]
+    have hSum : (∑ b ∈ B, d b) = d u + d v := by
+      rw [show B = insert u {v} from rfl, Finset.sum_insert (by simpa using hne), Finset.sum_singleton]
+    have hUpper := induced_edge_count_split G A B
+    change (G.induce (↑(A ∪ B) : Set V)).edgeFinset.card ≤
+      (G.induce (A : Set V)).edgeFinset.card + (G.induce (B : Set V)).edgeFinset.card +
+        ∑ b ∈ B, d b at hUpper
+    rw [induced_edge_count_eq_zero G B hBInd, add_zero, hSum] at hUpper
+    have hLower := hDense (A ∪ B) hCard
+    omega
+  have hL : L.card ≤ 2 := by
+    by_contra! hmany
+    obtain ⟨T, hTL, hT⟩ := Finset.exists_subset_card_eq (by omega : 3 ≤ L.card)
+    exact hG T ⟨hLCl.subset (fun _ hx => hTL hx), hT⟩
+  have hH := hα H hHInd
+  have hCover : S ⊆ L ∪ H := by
+    intro v hv
+    by_cases h : d v ≤ 5
+    · exact Finset.mem_union_left H (Finset.mem_filter.mpr ⟨hv, h⟩)
+    · exact Finset.mem_union_right L (Finset.mem_filter.mpr ⟨hv, by omega⟩)
+  have h := Finset.card_le_card hCover
+  have h' := Finset.card_union_le L H
+  omega
+
 end Erdos128CrossingDegrees
 
 #print axioms Erdos128CrossingDegrees.crossing_sum_le
@@ -614,3 +704,5 @@ end Erdos128CrossingDegrees
 #print axioms Erdos128CrossingDegrees.order24_sparse_half_of_nonadjacent_low_pair
 
 #print axioms Erdos128CrossingDegrees.order24_at_most_one_low
+
+#print axioms Erdos128CrossingDegrees.order24_ten_set_edge_lower_bound
