@@ -4,8 +4,8 @@ import OMAReductions.R_arxiv_2012_06160_R1
 The degree-three classification in Lemma 4.1 of the source paper uses
 the elliptic curve 50.a3. The degree-five classification in Lemma 4.2
 uses the genus-two quotient, descent and a Mordell–Weil sieve.
-The proof normalizes every nontrivial point in the remaining degrees
-using a monic polynomial for the last coordinate.
+The proof uses a monic polynomial to normalize every nontrivial point.
+The remaining hypotheses are stated on the published affine models.
 
 Source: https://arxiv.org/abs/2012.06160
 Credit: @UNK57
@@ -381,25 +381,207 @@ private theorem normalize {d : ℕ} (hd : 3 ≤ d) (hOdd : Odd d) {x y z : ℚ}
   · exact normalize_two_positive hd hOdd (neg_pos.mpr hz) (neg_pos.mpr hx) (neg_lt_zero.mpr hy)
       (by rw [rotate d (-z) (-x) (-y), hNeg])
 
+/-- Every nontrivial point on the degree-three curve yields a rational
+point on the minimal model 50.a3 whose first coordinate differs from two.
+The excluded fiber contains the two affine torsion points of that model. -/
+private theorem nontrivial_point_to_minimal_model {x y z : ℚ}
+    (hzero : monomialSum 3 x y z = 0)
+    (hx : x ≠ 0) (hy : y ≠ 0) (hz : z ≠ 0) :
+    ∃ u v : ℚ, u ≠ 2 ∧ v ^ 2 + u * v + v = u ^ 3 - u - 2 := by
+  let s := x + y + z
+  have hCubic : s * (x ^ 2 + y ^ 2 + z ^ 2) + x * y * z = 0 := by
+    norm_num [monomialSum, Finset.sum_range_succ] at hzero
+    dsimp only [s]
+    linear_combination hzero
+  have hs : s ≠ 0 := by
+    intro hs
+    rw [hs, zero_mul, zero_add] at hCubic
+    exact mul_ne_zero (mul_ne_zero hx hy) hz hCubic
+  let w := 2 * s - x
+  have hDisc : w * (y - z) ^ 2 = -x ^ 3 - 4 * x ^ 2 * s + 3 * x * s ^ 2 - 2 * s ^ 3 := by
+    dsimp only [w, s] at *
+    linear_combination 4 * hCubic
+  have hw : w ≠ 0 := by
+    intro hw
+    have hxs : x = 2 * s := by dsimp only [w] at hw; linarith
+    rw [hw, zero_mul, hxs] at hDisc
+    have hs3 : s ^ 3 = 0 := by linear_combination hDisc / 20
+    exact pow_ne_zero 3 hs hs3
+  have hWr : w * (y - z) ^ 2 + 20 * s ^ 3 = w * (w - 5 * s) ^ 2 := by
+    dsimp only [w] at *
+    linear_combination hDisc
+  let t := -20 * s / w
+  let k := -20 * (y - z) / w
+  have hT : k ^ 2 = t ^ 3 + (5 * t + 20) ^ 2 := by
+    dsimp only [t, k]
+    field_simp [hw]
+    linear_combination hWr
+  let u := t / 4 + 2
+  let v := k / 8 - (u + 1) / 2
+  have hu : u ≠ 2 := by
+    intro h
+    have ht : t = 0 := by dsimp only [u] at h; linarith
+    dsimp only [t] at ht
+    exact (div_ne_zero (mul_ne_zero (by norm_num) hs) hw) ht
+  refine ⟨u, v, hu, ?_⟩
+  dsimp only [u, v]
+  linear_combination hT / 64
+
+/-- In the quintic case the trace is nonzero at a point with three nonzero
+coordinates. The discriminant of the cubic having the coordinates as roots
+then gives an affine hyperelliptic model for the required rational-point test. -/
+private theorem nontrivial_point_to_hyperelliptic_model {x y z : ℚ}
+    (hzero : monomialSum 5 x y z = 0)
+    (hx : x ≠ 0) (hy : y ≠ 0) (hz : z ≠ 0) :
+    ∃ p v : ℚ, p ≤ 1 / 3 ∧
+      v ^ 2 = -16 * p ^ 5 - 83 * p ^ 4 + 270 * p ^ 3 - 265 * p ^ 2 + 106 * p - 15 := by
+  let s := x + y + z
+  let b := x * y + y * z + z * x
+  let c := x * y * z
+  let D := (x - y) * (y - z) * (z - x)
+  have hExpr : s ^ 5 - 4 * s ^ 3 * b + 3 * s * b ^ 2 + 3 * s ^ 2 * c - 2 * b * c = 0 := by
+    norm_num [monomialSum, Finset.sum_range_succ] at hzero
+    dsimp only [s, b, c]
+    linear_combination hzero
+  have hSquares : x ^ 2 + y ^ 2 + z ^ 2 = s ^ 2 - 2 * b := by
+    dsimp only [s, b]
+    ring
+  have hs : s ≠ 0 := by
+    intro hs
+    have hc : c ≠ 0 := mul_ne_zero (mul_ne_zero hx hy) hz
+    have hbc : b * c = 0 := by
+      rw [hs] at hExpr
+      linear_combination -hExpr / 2
+    have hb : b = 0 := (mul_eq_zero.mp hbc).resolve_right hc
+    rw [hs, hb] at hSquares
+    nlinarith [sq_pos_of_pos (abs_pos.mpr hx), sq_nonneg y, sq_nonneg z, sq_abs x]
+  have hDisc : D ^ 2 = s ^ 2 * b ^ 2 - 4 * b ^ 3 - 4 * s ^ 3 * c - 27 * c ^ 2 + 18 * s * b * c := by
+    dsimp only [D, s, b, c]
+    ring
+  let p := b / s ^ 2
+  let r := c / s ^ 3
+  let w := D / s ^ 3
+  have hp : p ≤ 1 / 3 := by
+    change b / s ^ 2 ≤ 1 / 3
+    rw [div_le_iff₀ (sq_pos_of_ne_zero hs)]
+    dsimp only [s, b]
+    nlinarith [sq_nonneg (x - y), sq_nonneg (y - z), sq_nonneg (z - x)]
+  have hr : (3 - 2 * p) * r = -1 + 4 * p - 3 * p ^ 2 := by
+    dsimp only [p, r]
+    field_simp [hs]
+    linear_combination hExpr
+  have hw : w ^ 2 = p ^ 2 - 4 * p ^ 3 - 4 * r - 27 * r ^ 2 + 18 * p * r := by
+    dsimp only [w, p, r]
+    field_simp [hs]
+    linear_combination hDisc
+  refine ⟨p, (3 - 2 * p) * w, hp, ?_⟩
+  calc
+    _ = (3 - 2 * p) ^ 2 * (p ^ 2 - 4 * p ^ 3) +
+        (-4 + 18 * p) * (3 - 2 * p) * ((3 - 2 * p) * r) -
+        27 * ((3 - 2 * p) * r) ^ 2 := by
+      rw [mul_pow, hw]
+      ring
+    _ = _ := by
+      rw [hr]
+      ring
+
+/-- The real interval [-7, 1/3] contributes no affine points. -/
+private theorem parameter_lt_neg_seven {p v : ℚ} (hp : p ≤ 1 / 3)
+    (hv : v ^ 2 = -16 * p ^ 5 - 83 * p ^ 4 + 270 * p ^ 3 -
+      265 * p ^ 2 + 106 * p - 15) : p < -7 := by
+  by_contra! hLower
+  rcases le_or_gt 0 p with hpos | hneg
+  · let u := 3 * p
+    let w := 1 - u
+    have hu : 0 ≤ u := by dsimp only [u]; positivity
+    have hw : 0 ≤ w := by dsimp only [w, u]; linarith
+    have hCertificate :
+        243 * v ^ 2 + 3645 * w ^ 5 + 9639 * u * w ^ 4 +
+          9261 * u ^ 2 * w ^ 3 + 3969 * u ^ 3 * w ^ 2 +
+          735 * u ^ 4 * w + 49 * u ^ 5 = 0 := by
+      dsimp only [u, w]
+      linear_combination 243 * hv
+    have hStrict : 0 < 3645 * w ^ 5 + 49 * u ^ 5 := by
+      rcases eq_or_lt_of_le hu with hZero | hPositive
+      · have : w = 1 := by dsimp only [w]; rw [← hZero]; norm_num
+        rw [← hZero, this]
+        norm_num
+      · positivity
+    nlinarith [
+      sq_nonneg v,
+      show 0 ≤ 9639 * u * w ^ 4 by positivity,
+      show 0 ≤ 9261 * u ^ 2 * w ^ 3 by positivity,
+      show 0 ≤ 3969 * u ^ 3 * w ^ 2 by positivity,
+      show 0 ≤ 735 * u ^ 4 * w by positivity]
+  · let t := -p
+    have ht : 0 ≤ t := by dsimp only [t]; linarith
+    have ht7 : t ≤ 7 := by dsimp only [t]; linarith
+    have hFirst : 16 * t ^ 5 ≤ 112 * t ^ 4 := by
+      nlinarith [mul_le_mul_of_nonneg_right ht7 (pow_nonneg ht 4)]
+    have hSecond : 29 * t ^ 4 ≤ 203 * t ^ 3 := by
+      nlinarith [mul_le_mul_of_nonneg_right ht7 (pow_nonneg ht 3)]
+    have hValue : v ^ 2 = 16 * t ^ 5 - 83 * t ^ 4 - 270 * t ^ 3 -
+        265 * t ^ 2 - 106 * t - 15 := by
+      dsimp only [t]
+      linear_combination hv
+    nlinarith [sq_nonneg v, pow_nonneg ht 3, sq_nonneg t]
+
+/-- Match the model of Lemma 4.2 of the source paper. A nontrivial point
+would yield a rational point with abscissa strictly between -1 and -7/8. -/
+private theorem nontrivial_point_to_published_model {x y z : ℚ}
+    (hzero : monomialSum 5 x y z = 0)
+    (hx : x ≠ 0) (hy : y ≠ 0) (hz : z ≠ 0) :
+    ∃ a b : ℚ, -1 < a ∧ a < -(7 / 8) ∧
+      b ^ 2 = -3 * a ^ 6 + 8 * a ^ 5 - 28 * a ^ 4 - 30 * a ^ 3 +
+        40 * a ^ 2 + 16 * a - 15 := by
+  obtain ⟨p, v, hp, hv⟩ := nontrivial_point_to_hyperelliptic_model hzero hx hy hz
+  have hrange := parameter_lt_neg_seven hp hv
+  have hdiv : 0 < 1 - p := by linarith
+  let q := 1 / (1 - p)
+  have hq : 0 < q := by dsimp only [q]; positivity
+  have hqSmall : q < 1 / 8 := by
+    change 1 / (1 - p) < 1 / 8
+    rw [div_lt_iff₀ hdiv]
+    linarith
+  have hback : p = 1 - 1 / q := by
+    dsimp only [q]
+    rw [one_div_one_div]
+    ring
+  let a := q - 1
+  have hModel :
+      q ^ 6 * (-16 * p ^ 5 - 83 * p ^ 4 + 270 * p ^ 3 - 265 * p ^ 2 + 106 * p - 15) =
+        -3 * a ^ 6 + 8 * a ^ 5 - 28 * a ^ 4 - 30 * a ^ 3 + 40 * a ^ 2 + 16 * a - 15 := by
+    rw [hback]
+    dsimp only [a]
+    field_simp [hq.ne']
+    ring
+  refine ⟨a, q ^ 3 * v, by dsimp only [a]; linarith, by dsimp only [a]; linarith, ?_⟩
+  rw [mul_pow, ← pow_mul, hv]
+  exact hModel
+
 def H1 : Prop :=
-  ∀ x y z : ℚ, (x ≠ 0 ∨ y ≠ 0 ∨ z ≠ 0) → monomialSum 3 x y z = 0 →
-    (z = 0 ∧ x + y = 0) ∨ (y = 0 ∧ x + z = 0) ∨ (x = 0 ∧ y + z = 0)
+  ∀ u v : ℚ, v ^ 2 + u * v + v = u ^ 3 - u - 2 → u = 2
 
 def H2 : Prop :=
-  ∀ x y z : ℚ, (x ≠ 0 ∨ y ≠ 0 ∨ z ≠ 0) → monomialSum 5 x y z = 0 →
-    (z = 0 ∧ x + y = 0) ∨ (y = 0 ∧ x + z = 0) ∨ (x = 0 ∧ y + z = 0)
+  ∀ u v : ℚ, -1 < u → u < -(7 / 8) →
+    v ^ 2 ≠ -3 * u ^ 6 + 8 * u ^ 5 - 28 * u ^ 4 - 30 * u ^ 3 + 40 * u ^ 2 + 16 * u - 15
 
 theorem main : H1 → H2 → OMA.R_arxiv_2012_06160_R1.H1 := by
-  intro cubic quintic d hd odd x y z nonzero hzero
-  by_cases hlarge : 7 ≤ d
-  · rcases normalize hd odd hzero with known | ⟨a, b, c, hc⟩
-    · exact Or.inl known
-    · exact Or.inr ⟨a, b, c, hlarge, hc⟩
-  · have hs : d = 3 ∨ d = 5 := by
+  intro cubic quintic d hd odd x y z _nonzero hzero
+  rcases normalize hd odd hzero with known | ⟨a, b, c, hab, hb, ha, hc, hpoint⟩
+  · exact Or.inl known
+  · by_cases hlarge : 7 ≤ d
+    · exact Or.inr ⟨a, b, c, hlarge, hab, hb, ha, hc, hpoint⟩
+    have haQ : (a : ℚ) ≠ 0 := by exact_mod_cast (ne_of_gt (hb.trans ha))
+    have hbQ : (b : ℚ) ≠ 0 := by exact_mod_cast (ne_of_gt hb)
+    have hcQ : (c : ℚ) ≠ 0 := by exact_mod_cast (ne_of_gt ((hb.trans ha).trans hc))
+    have hs : d = 3 ∨ d = 5 := by
       obtain ⟨k, hk⟩ := odd
       omega
     rcases hs with rfl | rfl
-    · exact Or.inl (cubic x y z nonzero hzero)
-    · exact Or.inl (quintic x y z nonzero hzero)
+    · obtain ⟨u, v, hu, heq⟩ := nontrivial_point_to_minimal_model hpoint haQ hbQ (neg_ne_zero.mpr hcQ)
+      exact (hu (cubic u v heq)).elim
+    · obtain ⟨u, v, hu, hu', heq⟩ := nontrivial_point_to_published_model hpoint haQ hbQ (neg_ne_zero.mpr hcQ)
+      exact (quintic u v hu hu' heq).elim
 
 end OMA.R_arxiv_2012_06160_R1_H1_R1
