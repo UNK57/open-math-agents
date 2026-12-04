@@ -1,6 +1,8 @@
 import Mathlib.Combinatorics.SimpleGraph.Clique
 import Mathlib.Data.Finset.SymmDiff
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Logic.Equiv.Fin.Rotate
 
 namespace Erdos128CrossingDegrees
 
@@ -28,6 +30,73 @@ theorem crossing_sum_le (G : SimpleGraph V) [DecidableRel G.Adj]
     Finset.union_subset (Finset.filter_subset _ _) (Finset.filter_subset _ _)
   have hcard := Finset.card_le_card hsub
   rwa [Finset.card_union_of_disjoint (disjoint_crossing_neighbors G hG I huv)] at hcard
+
+omit [DecidableEq V] in
+/-- In a triangle-free graph, a fixed vertex sees at most half the positions
+of a cyclic walk. -/
+theorem cyclic_walk_neighbor_count (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) {n : ℕ} (cycle : Fin n → V)
+    (hCycle : ∀ i, G.Adj (cycle i) (cycle (finRotate n i))) (v : V) :
+    (Finset.univ.filter (fun i => G.Adj (cycle i) v)).card ≤ n / 2 := by
+  let visited := Finset.univ.filter (fun i => G.Adj (cycle i) v)
+  let next := visited.map (finRotate n).toEmbedding
+  have hDis : Disjoint visited next := by
+    refine Finset.disjoint_left.mpr ?_
+    intro j hj hNext
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_map.mp hNext
+    have ha := (Finset.mem_filter.mp hi).2
+    have hb := (Finset.mem_filter.mp hj).2
+    exact (G.isIndepSet_neighborSet_of_triangleFree hG v) ha.symm hb.symm
+      (hCycle i).ne (hCycle i)
+  have hCard := Finset.card_le_card (Finset.subset_univ (visited ∪ next))
+  rw [Finset.card_union_of_disjoint hDis, Finset.card_univ, Fintype.card_fin] at hCard
+  have hNext : next.card = visited.card := Finset.card_map _
+  change visited.card ≤ n / 2
+  omega
+
+omit [DecidableEq V] in
+theorem cyclic_walk_crossing_identity (G : SimpleGraph V) [DecidableRel G.Adj]
+    (A : Finset V) {n : ℕ} (cycle : Fin n → V) :
+    (∑ i, (A.filter (G.Adj (cycle i))).card) =
+      ∑ v ∈ A, (Finset.univ.filter (fun i => G.Adj (cycle i) v)).card := by
+  simp only [Finset.card_filter]
+  exact Finset.sum_comm
+
+omit [DecidableEq V] in
+theorem cyclic_walk_crossing_bound (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (A : Finset V) {n : ℕ} (cycle : Fin n → V)
+    (hCycle : ∀ i, G.Adj (cycle i) (cycle (finRotate n i))) :
+    (∑ i, (A.filter (G.Adj (cycle i))).card) ≤ A.card * (n / 2) := by
+  calc
+    (∑ i, (A.filter (G.Adj (cycle i))).card) =
+        ∑ v ∈ A, (Finset.univ.filter (fun i => G.Adj (cycle i) v)).card :=
+      cyclic_walk_crossing_identity G A cycle
+    _ ≤ ∑ _v ∈ A, n / 2 :=
+      Finset.sum_le_sum (fun v _ => cyclic_walk_neighbor_count G hG cycle hCycle v)
+    _ = A.card * (n / 2) := by simp
+
+omit [DecidableEq V] in
+theorem cyclic_walk_crossing_lower_bound (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (A : Finset V) {n : ℕ} (cycle : Fin n → V)
+    (hCycle : ∀ i, G.Adj (cycle i) (cycle (finRotate n i)))
+    {d : ℕ} (hDegree : ∀ i, d ≤ (A.filter (G.Adj (cycle i))).card) :
+    n * d ≤ A.card * (n / 2) := by
+  calc
+    n * d = ∑ _i : Fin n, d := by simp
+    _ ≤ ∑ i, (A.filter (G.Adj (cycle i))).card :=
+      Finset.sum_le_sum (fun i _ => hDegree i)
+    _ ≤ A.card * (n / 2) := cyclic_walk_crossing_bound G hG A cycle hCycle
+
+omit [DecidableEq V] in
+theorem order24_high_odd_walk_length (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (I : Finset V) (hI : I.card = 9)
+    {n : ℕ} (hOdd : Odd n) (cycle : Fin n → V)
+    (hCycle : ∀ i, G.Adj (cycle i) (cycle (finRotate n i)))
+    (hDegree : ∀ i, 4 ≤ (I.filter (G.Adj (cycle i))).card) : 9 ≤ n := by
+  have h := cyclic_walk_crossing_lower_bound G hG I cycle hCycle hDegree
+  rw [hI] at h
+  obtain ⟨k, hk⟩ := hOdd
+  omega
 
 /-- Outside vertices at crossing degree at least five form an independent set
 when the reference set has nine vertices. This also applies without restricting to outside vertices. -/
@@ -710,6 +779,101 @@ theorem order24_independent_sets_le_nine
   rw [induced_edge_count_eq_zero G T hIndT] at h
   omega
 
+theorem order24_eleven_set_outside_crossing
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    {A : Finset V} (hA : A.card = 11) {v : V} (hvA : v ∉ A) :
+    12 ≤ (G.induce (A : Set V)).edgeFinset.card + (A.filter (G.Adj v)).card := by
+  have hDis : Disjoint A {v} := by simpa [Finset.disjoint_singleton_right] using hvA
+  have hCard : (A ∪ {v}).card = 12 := by
+    rw [Finset.card_union_of_disjoint hDis, hA, Finset.card_singleton]
+  have hUpper := induced_edge_count_split G A {v}
+  rw [induced_edge_count_eq_zero G {v} (by simp), add_zero, Finset.sum_singleton] at hUpper
+  have hLower := hDense (A ∪ {v}) hCard
+  omega
+
+/-- Every eleven-set has at least seven edges in a hypothetical counterexample.
+Otherwise all thirteen outside vertices have at least six crossing neighbors
+and form an independent set. -/
+theorem order24_eleven_set_edge_lower_bound
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    (A : Finset V) (hA : A.card = 11) :
+    7 ≤ (G.induce (A : Set V)).edgeFinset.card := by
+  by_contra! hSparse
+  let S := Finset.univ \ A
+  have hS : S.card = 13 := by
+    rw [show S = Finset.univ \ A from rfl, Finset.card_sdiff_of_subset (Finset.subset_univ _),
+      Finset.card_univ, hV, hA]
+  have hCross (v : V) (hv : v ∈ S) : 6 ≤ (A.filter (G.Adj v)).card := by
+    have hvA := (Finset.mem_sdiff.mp hv).2
+    have := order24_eleven_set_outside_crossing G hDense hA hvA
+    omega
+  have hInd : G.IsIndepSet (S : Set V) := by
+    intro u hu v hv _ huv
+    have huCross := hCross u hu
+    have hvCross := hCross v hv
+    have hSum := crossing_sum_le G hG A huv
+    omega
+  have hNine := order24_independent_sets_le_nine G hG hV hDense S hInd
+  omega
+
+/-- The complement of a minimally dense eleven-set has no odd cyclic walk
+of length below eleven. -/
+theorem order24_eleven_set_odd_walk_length
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    {A : Finset V} (hA : A.card = 11)
+    (hSparse : (G.induce (A : Set V)).edgeFinset.card ≤ 7)
+    {n : ℕ} (hOdd : Odd n) (cycle : Fin n → V) (hOutside : ∀ i, cycle i ∉ A)
+    (hCycle : ∀ i, G.Adj (cycle i) (cycle (finRotate n i))) : 11 ≤ n := by
+  have hDegree (i : Fin n) : 5 ≤ (A.filter (G.Adj (cycle i))).card := by
+    have := order24_eleven_set_outside_crossing G hDense hA (hOutside i)
+    omega
+  have h := cyclic_walk_crossing_lower_bound G hG A cycle hCycle hDegree
+  rw [hA] at h
+  obtain ⟨k, hk⟩ := hOdd
+  omega
+
+omit [DecidableEq V] in
+/-- At length eleven the odd-walk argument is an equality in both directions. -/
+theorem eleven_cycle_incidence_degrees
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    {A : Finset V} (hA : A.card = 11) (cycle : Fin 11 → V)
+    (hCycle : ∀ i, G.Adj (cycle i) (cycle (finRotate 11 i)))
+    (hDegree : ∀ i, 5 ≤ (A.filter (G.Adj (cycle i))).card) :
+    (∀ i, (A.filter (G.Adj (cycle i))).card = 5) ∧
+      ∀ v ∈ A, (Finset.univ.filter (fun i => G.Adj (cycle i) v)).card = 5 := by
+  have hUpper := cyclic_walk_crossing_bound G hG A cycle hCycle
+  rw [hA] at hUpper
+  have hTotal : (∑ i, (A.filter (G.Adj (cycle i))).card) = 55 := by
+    have hLower : (∑ _i : Fin 11, 5) ≤ ∑ i, (A.filter (G.Adj (cycle i))).card :=
+      Finset.sum_le_sum (fun i _ => hDegree i)
+    simp at hLower
+    omega
+  constructor
+  · intro j
+    by_contra hNe
+    have hStrict : (∑ _i : Fin 11, 5) < ∑ i, (A.filter (G.Adj (cycle i))).card :=
+      Finset.sum_lt_sum (fun i _ => hDegree i) ⟨j, Finset.mem_univ _, by
+        have := hDegree j
+        omega⟩
+    rw [hTotal] at hStrict
+    simp at hStrict
+  · intro v hv
+    rw [cyclic_walk_crossing_identity G A cycle] at hTotal
+    have hRow (w : V) : (Finset.univ.filter (fun i => G.Adj (cycle i) w)).card ≤ 5 :=
+      cyclic_walk_neighbor_count G hG cycle hCycle w
+    by_contra hNe
+    have hStrict : (∑ w ∈ A, (Finset.univ.filter (fun i => G.Adj (cycle i) w)).card) <
+        ∑ _w ∈ A, 5 :=
+      Finset.sum_lt_sum (fun w _ => hRow w) ⟨v, hv, by
+        have := hRow v
+        omega⟩
+    rw [hTotal] at hStrict
+    simp [hA] at hStrict
+
 theorem order24_at_most_one_low_of_dense
     [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
     (hV : Fintype.card V = 24) (I : Finset V) (hI : I.card = 9)
@@ -720,6 +884,11 @@ theorem order24_at_most_one_low_of_dense
     (order24_independent_sets_le_nine G hG hV hDense) hDense
 
 end Erdos128CrossingDegrees
+
+#print axioms Erdos128CrossingDegrees.order24_eleven_set_edge_lower_bound
+#print axioms Erdos128CrossingDegrees.order24_high_odd_walk_length
+#print axioms Erdos128CrossingDegrees.order24_eleven_set_odd_walk_length
+#print axioms Erdos128CrossingDegrees.eleven_cycle_incidence_degrees
 
 #print axioms Erdos128CrossingDegrees.crossing_sum_le
 #print axioms Erdos128CrossingDegrees.high_crossing_independent

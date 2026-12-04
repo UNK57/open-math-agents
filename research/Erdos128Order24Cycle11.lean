@@ -155,8 +155,64 @@ theorem column_totals_determine_counts (a b : Fin 11 → ℤ)
   funext i
   exact sub_eq_zero.mp ((hConst i).trans hvanish)
 
+def fullRow (i : ℕ) : ℕ :=
+  ((List.range 5).map (fun j => 2 ^ ((i + 2 * j) % 11))).sum
+
+def fullRows : List ℕ := (List.range 11).map fullRow
+
+def fullRowCheck (mask : ℕ) : Bool :=
+  if (selected 11 mask).length = 5 ∧ independentCycleMask mask = true then
+    fullRows.contains mask
+  else true
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 4000000 in
+theorem computed_full_row_classification : (List.range 2048).all fullRowCheck = true := by
+  decide +kernel
+
+theorem full_row_representative (mask : ℕ) (hmask : mask < 2048)
+    (hsize : (selected 11 mask).length = 5) (hInd : independentCycleMask mask = true) :
+    ∃ i < 11, fullRow i = mask := by
+  have h := List.all_eq_true.mp computed_full_row_classification mask (List.mem_range.mpr hmask)
+  have hmem : mask ∈ fullRows := by simpa [fullRowCheck, hsize, hInd] using h
+  obtain ⟨i, hi, hRow⟩ := List.mem_map.mp hmem
+  exact ⟨i, List.mem_range.mp hi, hRow⟩
+
+theorem equal_columns_give_single_rows (counts : Fin 11 → ℤ)
+    (hcol : ∀ i, columnTotals counts i = 5) (hcount : (∑ i, counts i) = 11) :
+    counts = fun _ => 1 := by
+  apply column_totals_determine_counts counts (fun _ => 1)
+  · intro i
+    simpa [columnTotals] using hcol i
+  · simpa using hcount
+
+/-- Two of the eleven maximal patterns are disjoint precisely at consecutive
+rotation indices. This determines all possible edges between their owners. -/
+theorem full_rows_disjoint_iff :
+    ∀ i j : Fin 11, ((selected 11 (fullRow i.val)).all
+      (fun q => !(fullRow j.val).testBit q)) = true ↔
+      i + 1 = j ∨ j + 1 = i := by
+  decide +kernel
+
+def cyclicEdges (mask : ℕ) : ℕ :=
+  ((selected 11 mask).filter (fun i => mask.testBit ((i + 1) % 11))).length
+
+def crossEdges (cycleMask rowMask : ℕ) : ℕ :=
+  ((selected 11 rowMask).map (fun i =>
+    ((selected 11 cycleMask).filter (fullRow i).testBit).length)).sum
+
+/-- An explicit witness from a cycle and a reference set both of size eleven.
+The row-side count assumes that every allowable internal edge is present. -/
+theorem eleven_cycle_eleven_row_witness :
+    (selected 11 685).length + (selected 11 1365).length = 12 ∧
+      cyclicEdges 685 = 1 ∧ cyclicEdges 1365 = 1 ∧ crossEdges 685 1365 = 9 := by
+  decide +kernel
+
 end Erdos128Order24Cycle11
 
 #print axioms Erdos128Order24Cycle11.has_sparse_half
 #print axioms Erdos128Order24Cycle11.exceptional_row_representatives
 #print axioms Erdos128Order24Cycle11.column_totals_determine_counts
+#print axioms Erdos128Order24Cycle11.full_row_representative
+#print axioms Erdos128Order24Cycle11.full_rows_disjoint_iff
+#print axioms Erdos128Order24Cycle11.eleven_cycle_eleven_row_witness
