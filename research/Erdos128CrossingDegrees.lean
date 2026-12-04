@@ -1,0 +1,489 @@
+import Mathlib.Combinatorics.SimpleGraph.Clique
+import Mathlib.Data.Finset.SymmDiff
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+
+namespace Erdos128CrossingDegrees
+
+open SimpleGraph
+
+variable {V : Type*}
+
+/-- Adjacent vertices have disjoint neighborhoods in any reference set. -/
+theorem disjoint_crossing_neighbors (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (I : Finset V) {u v : V} (huv : G.Adj u v) :
+    Disjoint (I.filter (G.Adj u)) (I.filter (G.Adj v)) := by
+  refine Finset.disjoint_left.mpr ?_
+  intro z hzu hzv
+  have hzuAdj : G.Adj z u := (Finset.mem_filter.mp hzu).2.symm
+  have hzvAdj : G.Adj z v := (Finset.mem_filter.mp hzv).2.symm
+  exact (G.isIndepSet_neighborSet_of_triangleFree hG z) hzuAdj hzvAdj huv.ne huv
+
+variable [DecidableEq V]
+
+/-- Their crossing degrees therefore sum to at most the size of the reference set. -/
+theorem crossing_sum_le (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (I : Finset V) {u v : V} (huv : G.Adj u v) :
+    (I.filter (G.Adj u)).card + (I.filter (G.Adj v)).card ≤ I.card := by
+  have hsub : I.filter (G.Adj u) ∪ I.filter (G.Adj v) ⊆ I :=
+    Finset.union_subset (Finset.filter_subset _ _) (Finset.filter_subset _ _)
+  have hcard := Finset.card_le_card hsub
+  rwa [Finset.card_union_of_disjoint (disjoint_crossing_neighbors G hG I huv)] at hcard
+
+/-- Outside vertices at crossing degree at least five form an independent set
+when the reference set has nine vertices. This also applies without restricting to outside vertices. -/
+theorem high_crossing_independent (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (I : Finset V) (hI : I.card = 9) :
+    G.IsIndepSet {v | 5 ≤ (I.filter (G.Adj v)).card} := by
+  intro u hu v hv _ huv
+  change 5 ≤ (I.filter (G.Adj u)).card at hu
+  change 5 ≤ (I.filter (G.Adj v)).card at hv
+  have := crossing_sum_le G hG I huv
+  omega
+
+/-- At the same reference size, the degree-four class has no edge to the class
+of crossing degree at least six. -/
+theorem middle_high_nonadj (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (I : Finset V) (hI : I.card = 9) {u v : V}
+    (hu : (I.filter (G.Adj u)).card = 4) (hv : 6 ≤ (I.filter (G.Adj v)).card) :
+    ¬ G.Adj u v := by
+  intro huv
+  have := crossing_sum_le G hG I huv
+  omega
+
+/-- In a hypothetical order-24 counterexample, assume the degree-four class
+outside the independent nine-set is independent. Since the classes of
+crossing degree four and at least six have an independent union, there
+must be at least four outside vertices of crossing degree exactly five. -/
+theorem four_degree_five (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hG : G.CliqueFree 3) (I S : Finset V) (hI : I.card = 9) (hS : S.card = 15)
+    (hα : ∀ A : Finset V, G.IsIndepSet (A : Set V) → A.card ≤ 9)
+    (hlo : (S.filter (fun v => (I.filter (G.Adj v)).card ≤ 3)).card ≤ 2)
+    (hmid : G.IsIndepSet ((S.filter (fun v => (I.filter (G.Adj v)).card = 4) : Finset V) : Set V)) :
+    4 ≤ (S.filter (fun v => (I.filter (G.Adj v)).card = 5)).card := by
+  let d (v : V) := (I.filter (G.Adj v)).card
+  let lo := S.filter (fun v => d v ≤ 3)
+  let mid := S.filter (fun v => d v = 4)
+  let five := S.filter (fun v => d v = 5)
+  let hi := S.filter (fun v => 6 ≤ d v)
+  have hhi : G.IsIndepSet (hi : Set V) := by
+    apply (high_crossing_independent G hG I hI).mono
+    intro v hv
+    change v ∈ hi at hv
+    have hv' : 6 ≤ d v := (Finset.mem_filter.mp hv).2
+    change 5 ≤ d v
+    omega
+  have hUnion : G.IsIndepSet ((mid ∪ hi : Finset V) : Set V) := by
+    intro u hu v hv hne
+    change u ∈ mid ∪ hi at hu
+    change v ∈ mid ∪ hi at hv
+    rcases Finset.mem_union.mp hu with hm | hh <;>
+      rcases Finset.mem_union.mp hv with hm' | hh'
+    · exact hmid hm hm' hne
+    · exact middle_high_nonadj G hG I hI (Finset.mem_filter.mp hm).2 (Finset.mem_filter.mp hh').2
+    · intro huv
+      exact middle_high_nonadj G hG I hI (Finset.mem_filter.mp hm').2 (Finset.mem_filter.mp hh).2 huv.symm
+    · exact hhi hh hh' hne
+  have hcover : S ⊆ (lo ∪ five) ∪ (mid ∪ hi) := by
+    intro v hv
+    simp only [lo, five, mid, hi, Finset.mem_union, Finset.mem_filter, hv, true_and]
+    omega
+  have hcount : S.card ≤ lo.card + five.card + (mid ∪ hi).card := calc
+    S.card ≤ ((lo ∪ five) ∪ (mid ∪ hi)).card := Finset.card_le_card hcover
+    _ ≤ (lo ∪ five).card + (mid ∪ hi).card := Finset.card_union_le _ _
+    _ ≤ lo.card + five.card + (mid ∪ hi).card :=
+      Nat.add_le_add_right (Finset.card_union_le _ _) _
+  have hUnionCard := hα (mid ∪ hi) hUnion
+  change lo.card ≤ 2 at hlo
+  change 4 ≤ five.card
+  omega
+
+/-- When a nonadjacent low pair has common degree-four neighbors, a sparse
+12-vertex set can be constructed from two independent parts. The assumption
+on the other outside vertices is forced by the dense-triple condition. -/
+theorem sparse_half_of_nonadjacent_low_pair
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (I S : Finset V) (hIS : Disjoint I S) (hI : I.card = 9) (hS : S.card = 15)
+    (hInd : G.IsIndepSet (I : Set V))
+    (hα : ∀ A : Finset V, G.IsIndepSet (A : Set V) → A.card ≤ 9)
+    {x y : V} (hx : x ∈ S) (hy : y ∈ S) (hxy : x ≠ y) (hnxy : ¬ G.Adj x y)
+    (hNx : (I.filter (G.Adj x)).card = 3) (hNy : (I.filter (G.Adj y)).card = 3)
+    (hOthers : ∀ z ∈ S, z ≠ x → z ≠ y → 4 ≤ (I.filter (G.Adj z)).card)
+    (hMid : ∀ z ∈ S, (I.filter (G.Adj z)).card = 4 → G.Adj x z ∧ G.Adj y z) :
+    ∃ A B : Finset V, Disjoint A B ∧ A.card + B.card = 12 ∧
+      G.IsIndepSet (A : Set V) ∧ G.IsIndepSet (B : Set V) ∧
+      (∑ b ∈ B, (A.filter (G.Adj b)).card) ≤ 10 := by
+  let N (v : V) := I.filter (G.Adj v)
+  let L : Finset V := {x, y}
+  let M := S.filter (fun v => (N v).card = 4)
+  let H := S.filter (fun v => 5 ≤ (N v).card)
+  let U := N x ∪ N y
+  let P := H.filter (fun v => (N v).card = 5 ∧ U ⊆ N v)
+  have hNI (v : V) : N v ⊆ I := Finset.filter_subset _ _
+  have hUI : U ⊆ I := Finset.union_subset (hNI x) (hNI y)
+  have hMS : M ⊆ S := Finset.filter_subset _ _
+  have hHS : H ⊆ S := Finset.filter_subset _ _
+  have hPH : P ⊆ H := Finset.filter_subset _ _
+  have hLcard : L.card = 2 := by simp [L, hxy]
+  have hHigh : G.IsIndepSet (H : Set V) := by
+    apply (high_crossing_independent G hG I hI).mono
+    exact fun v hv => (Finset.mem_filter.mp hv).2
+  have hHcard := hα H hHigh
+  have hCover : S ⊆ (L ∪ M) ∪ H := by
+    intro z hz
+    by_cases hzL : z ∈ L
+    · exact Finset.mem_union_left H (Finset.mem_union_left M hzL)
+    · have hne : z ≠ x ∧ z ≠ y := by simpa [L] using hzL
+      have h : 4 ≤ (N z).card := hOthers z hz hne.1 hne.2
+      by_cases h4 : (N z).card = 4
+      · exact Finset.mem_union_left H (Finset.mem_union_right L (Finset.mem_filter.mpr ⟨hz, h4⟩))
+      · exact Finset.mem_union_right (L ∪ M) (Finset.mem_filter.mpr ⟨hz, by omega⟩)
+  have hMcard : 4 ≤ M.card := by
+    have h := Finset.card_le_card hCover
+    have h₁ := Finset.card_union_le (L ∪ M) H
+    have h₂ := Finset.card_union_le L M
+    omega
+  have hMAdj {v : V} (hv : v ∈ M) : G.Adj x v ∧ G.Adj y v :=
+    hMid v (hMS hv) (Finset.mem_filter.mp hv).2
+  have hMInd : G.IsIndepSet (M : Set V) := by
+    intro a ha b hb hab
+    exact (G.isIndepSet_neighborSet_of_triangleFree hG x) (hMAdj ha).1 (hMAdj hb).1 hab
+  have hUM {v : V} (hv : v ∈ M) : Disjoint U (N v) := by
+    exact disjoint_sup_left.mpr
+      ⟨disjoint_crossing_neighbors G hG I (hMAdj hv).1,
+       disjoint_crossing_neighbors G hG I (hMAdj hv).2⟩
+  have hc₁ : 3 ≤ U.card := by
+    have h := Finset.card_le_card (Finset.subset_union_left (s₁ := N x) (s₂ := N y))
+    change (N x).card ≤ U.card at h
+    exact hNx.ge.trans h
+  have hc₂ : U.card ≤ 5 := by
+    obtain ⟨m, hm⟩ := Finset.card_pos.mp (by omega : 0 < M.card)
+    have hd : (N m).card = 4 := (Finset.mem_filter.mp hm).2
+    have h := Finset.card_le_card (Finset.union_subset hUI (hNI m))
+    rw [Finset.card_union_of_disjoint (hUM hm)] at h
+    omega
+  have hMP {m v : V} (hm : m ∈ M) (hv : v ∈ H) (ha : G.Adj m v) : v ∈ P := by
+    have hm4 : (N m).card = 4 := (Finset.mem_filter.mp hm).2
+    have hv5 : 5 ≤ (N v).card := (Finset.mem_filter.mp hv).2
+    have hsum : (N m).card + (N v).card ≤ I.card := crossing_sum_le G hG I ha
+    have hv5' : (N v).card = 5 := by omega
+    have hd : Disjoint (N m) (N v) := disjoint_crossing_neighbors G hG I ha
+    have hUnion : N m ∪ N v = I := by
+      apply Finset.eq_of_subset_of_card_le (Finset.union_subset (hNI m) (hNI v))
+      rw [Finset.card_union_of_disjoint hd]
+      omega
+    refine Finset.mem_filter.mpr ⟨hv, hv5', ?_⟩
+    intro t ht
+    have htI : t ∈ I := hUI ht
+    rw [← hUnion, Finset.mem_union] at htI
+    exact htI.resolve_left (fun h => Finset.disjoint_left.mp (hUM hm) ht h)
+  have hIndLarge : G.IsIndepSet ((M ∪ (H \ P) : Finset V) : Set V) := by
+    intro a ha b hb hab
+    change a ∈ M ∪ (H \ P) at ha
+    change b ∈ M ∪ (H \ P) at hb
+    rcases Finset.mem_union.mp ha with ha | ha <;> rcases Finset.mem_union.mp hb with hb | hb
+    · exact hMInd ha hb hab
+    · intro hadj
+      exact (Finset.mem_sdiff.mp hb).2 (hMP ha (Finset.mem_sdiff.mp hb).1 hadj)
+    · intro hadj
+      exact (Finset.mem_sdiff.mp ha).2 (hMP hb (Finset.mem_sdiff.mp ha).1 hadj.symm)
+    · exact hHigh (Finset.mem_sdiff.mp ha).1 (Finset.mem_sdiff.mp hb).1 hab
+  have hPcard : 4 ≤ P.card := by
+    have hC : S ⊆ (L ∪ (M ∪ (H \ P))) ∪ P := by
+      intro z hz
+      rcases Finset.mem_union.mp (hCover hz) with hz | hz
+      · rcases Finset.mem_union.mp hz with hz | hz
+        · exact Finset.mem_union_left P (Finset.mem_union_left _ hz)
+        · exact Finset.mem_union_left P (Finset.mem_union_right L (Finset.mem_union_left _ hz))
+      · by_cases hp : z ∈ P
+        · exact Finset.mem_union_right _ hp
+        · exact Finset.mem_union_left P
+            (Finset.mem_union_right L (Finset.mem_union_right M (Finset.mem_sdiff.mpr ⟨hz, hp⟩)))
+    have h := Finset.card_le_card hC
+    have h₁ := Finset.card_union_le (L ∪ (M ∪ (H \ P))) P
+    have h₂ := Finset.card_union_le L (M ∪ (H \ P))
+    have h₃ := hα _ hIndLarge
+    omega
+  obtain ⟨Q, hQP, hQcard⟩ := Finset.exists_subset_card_eq hPcard
+  have hQH := hQP.trans hPH
+  have hQS := hQH.trans hHS
+  have hQInd : G.IsIndepSet (Q : Set V) :=
+    hHigh.mono (fun _ hv => hQH hv)
+  change (N x).card = 3 at hNx
+  change (N y).card = 3 at hNy
+  have hXorSize : U.card - 3 ≤ (U \ (N x ∩ N y)).card := by
+    have hint : N x ∩ N y ⊆ U :=
+      fun z hz => Finset.mem_union_left _ (Finset.mem_inter.mp hz).1
+    rw [Finset.card_sdiff_of_subset hint]
+    have h := Finset.card_union_add_card_inter (N x) (N y)
+    change U.card + (N x ∩ N y).card = _ at h
+    omega
+  obtain ⟨R, hR, hRcard⟩ := Finset.exists_subset_card_eq hXorSize
+  let A := (I \ U) ∪ R
+  let B := insert x (insert y Q)
+  have hRU : R ⊆ U := hR.trans Finset.sdiff_subset
+  have hAI : A ⊆ I := Finset.union_subset Finset.sdiff_subset (hRU.trans hUI)
+  have hBS : B ⊆ S := Finset.insert_subset_iff.mpr ⟨hx, Finset.insert_subset_iff.mpr ⟨hy, hQS⟩⟩
+  have hxQ : x ∉ Q := fun h => by
+    have hd : 5 ≤ (N x).card := (Finset.mem_filter.mp (hQH h)).2
+    omega
+  have hyQ : y ∉ Q := fun h => by
+    have hd : 5 ≤ (N y).card := (Finset.mem_filter.mp (hQH h)).2
+    omega
+  have hRDis : Disjoint (I \ U) R := by
+    exact Finset.disjoint_left.mpr (fun z hz hr => (Finset.mem_sdiff.mp hz).2 (hRU hr))
+  have hACard : A.card = 6 := by
+    change ((I \ U) ∪ R).card = _
+    rw [Finset.card_union_of_disjoint hRDis, Finset.card_sdiff_of_subset hUI, hI, hRcard]
+    omega
+  have hxB : x ∉ insert y Q := by simp [hxy, hxQ]
+  have hBCard : B.card = 6 := by
+    change (insert x (insert y Q)).card = _
+    rw [Finset.card_insert_of_notMem hxB, Finset.card_insert_of_notMem hyQ, hQcard]
+  have hQx {v : V} (hv : v ∈ Q) : ¬ G.Adj x v := by
+    intro ha
+    have hNU : U ⊆ N v := (Finset.mem_filter.mp (hQP hv)).2.2
+    obtain ⟨z, hz⟩ := Finset.card_pos.mp (by omega : 0 < (N x).card)
+    exact Finset.disjoint_left.mp (disjoint_crossing_neighbors G hG I ha) hz
+      (hNU (Finset.mem_union_left _ hz))
+  have hQy {v : V} (hv : v ∈ Q) : ¬ G.Adj y v := by
+    intro ha
+    have hNU : U ⊆ N v := (Finset.mem_filter.mp (hQP hv)).2.2
+    obtain ⟨z, hz⟩ := Finset.card_pos.mp (by omega : 0 < (N y).card)
+    exact Finset.disjoint_left.mp (disjoint_crossing_neighbors G hG I ha) hz
+      (hNU (Finset.mem_union_right _ hz))
+  have hBInd : G.IsIndepSet (B : Set V) := by
+    intro u hu v hv huv ha
+    change u ∈ B at hu
+    change v ∈ B at hv
+    simp only [B, Finset.mem_insert] at hu hv
+    rcases hu with rfl | rfl | hu <;> rcases hv with rfl | rfl | hv
+    · exact huv rfl
+    · exact hnxy ha
+    · exact hQx hv ha
+    · exact hnxy ha.symm
+    · exact huv rfl
+    · exact hQy hv ha
+    · exact hQx hu ha.symm
+    · exact hQy hu ha.symm
+    · exact hQInd hu hv huv ha
+  have hAFilter (v : V) : A.filter (G.Adj v) = (N v \ U) ∪ R.filter (G.Adj v) := by
+    rw [show A = (I \ U) ∪ R from rfl, Finset.filter_union]
+    congr 1
+    ext z
+    simp only [Finset.mem_filter, Finset.mem_sdiff, N]
+    tauto
+  have hQDegree {v : V} (hv : v ∈ Q) : (A.filter (G.Adj v)).card = 2 := by
+    obtain ⟨hd, hUv⟩ := (Finset.mem_filter.mp (hQP hv)).2
+    have hRf : R.filter (G.Adj v) = R :=
+      Finset.filter_eq_self.mpr (fun z hz => (Finset.mem_filter.mp (hUv (hRU hz))).2)
+    have hDis : Disjoint (N v \ U) R :=
+      Finset.disjoint_left.mpr (fun z hz hr => (Finset.mem_sdiff.mp hz).2 (hRU hr))
+    rw [hAFilter, hRf, Finset.card_union_of_disjoint hDis, Finset.card_sdiff_of_subset hUv, hd, hRcard]
+    omega
+  have hAx : A.filter (G.Adj x) = R.filter (G.Adj x) := by
+    rw [hAFilter, Finset.sdiff_eq_empty_iff_subset.mpr Finset.subset_union_left, Finset.empty_union]
+  have hAy : A.filter (G.Adj y) = R.filter (G.Adj y) := by
+    rw [hAFilter, Finset.sdiff_eq_empty_iff_subset.mpr Finset.subset_union_right, Finset.empty_union]
+  have hLRDis : Disjoint (R.filter (G.Adj x)) (R.filter (G.Adj y)) := by
+    refine Finset.disjoint_left.mpr (fun z hxz hyz => ?_)
+    obtain ⟨hz, ha⟩ := Finset.mem_filter.mp hxz
+    exact (Finset.mem_sdiff.mp (hR hz)).2
+      (Finset.mem_inter.mpr
+        ⟨Finset.mem_filter.mpr ⟨hUI (hRU hz), ha⟩,
+         Finset.mem_filter.mpr ⟨hUI (hRU hz), (Finset.mem_filter.mp hyz).2⟩⟩)
+  have hLRUnion : R.filter (G.Adj x) ∪ R.filter (G.Adj y) = R := by
+    apply Finset.Subset.antisymm (Finset.union_subset (Finset.filter_subset _ _) (Finset.filter_subset _ _))
+    intro z hz
+    rcases Finset.mem_union.mp (hRU hz) with ha | ha
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hz, (Finset.mem_filter.mp ha).2⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hz, (Finset.mem_filter.mp ha).2⟩)
+  have hLDegree : (A.filter (G.Adj x)).card + (A.filter (G.Adj y)).card = R.card := by
+    rw [hAx, hAy, ← Finset.card_union_of_disjoint hLRDis, hLRUnion]
+  have hQSum : (∑ b ∈ Q, (A.filter (G.Adj b)).card) = 8 := by
+    calc
+      _ = ∑ _b ∈ Q, 2 := Finset.sum_congr rfl (fun _ hb => hQDegree hb)
+      _ = _ := by simp [hQcard]
+  refine ⟨A, B, hIS.mono hAI hBS, by omega, hInd.mono (fun _ hz => hAI hz), hBInd, ?_⟩
+  change (∑ b ∈ insert x (insert y Q), (A.filter (G.Adj b)).card) ≤ 10
+  rw [Finset.sum_insert hxB, Finset.sum_insert hyQ, hQSum, ← add_assoc, hLDegree, hRcard]
+  omega
+
+private theorem induced_edge_count_le [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (A B : Finset V) (hA : G.IsIndepSet (A : Set V)) :
+    (G.induce (↑(A ∪ B) : Set V)).edgeFinset.card ≤
+      (G.induce (B : Set V)).edgeFinset.card + ∑ b ∈ B, (A.filter (G.Adj b)).card := by
+  let internal := G.edgeFinset.filter (fun e => e.toFinset ⊆ B)
+  let crossing (b : V) := (A.filter (G.Adj b)).image (fun a => s(b, a))
+  have hCover : G.edgeFinset.filter (fun e => e.toFinset ⊆ A ∪ B) ⊆ internal ∪ B.biUnion crossing := by
+    intro e
+    refine Sym2.inductionOn e ?_
+    intro u v he
+    have hadj : G.Adj u v := mem_edgeFinset.mp (Finset.mem_filter.mp he).1
+    have hsub := (Finset.mem_filter.mp he).2
+    have hu := Finset.mem_union.mp (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_left u v)))
+    have hv := Finset.mem_union.mp (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_right u v)))
+    rcases hu with hu | hu <;> rcases hv with hv | hv
+    · exact (hA hu hv hadj.ne hadj).elim
+    · exact Finset.mem_union_right internal
+        (Finset.mem_biUnion.mpr ⟨v, hv, Finset.mem_image.mpr
+          ⟨u, Finset.mem_filter.mpr ⟨hu, hadj.symm⟩, Sym2.eq_swap⟩⟩)
+    · exact Finset.mem_union_right internal
+        (Finset.mem_biUnion.mpr ⟨u, hu, Finset.mem_image.mpr
+          ⟨v, Finset.mem_filter.mpr ⟨hv, hadj⟩, rfl⟩⟩)
+    · apply Finset.mem_union_left (B.biUnion crossing)
+      refine Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp he).1, ?_⟩
+      intro z hz
+      rcases Sym2.mem_iff.mp (Sym2.mem_toFinset.mp hz) with rfl | rfl
+      · exact hu
+      · exact hv
+  rw [← card_filter_edgeFinset_toFinset_subset, ← card_filter_edgeFinset_toFinset_subset]
+  calc
+    _ ≤ (internal ∪ B.biUnion crossing).card := Finset.card_le_card hCover
+    _ ≤ internal.card + (B.biUnion crossing).card := Finset.card_union_le _ _
+    _ ≤ internal.card + ∑ b ∈ B, (crossing b).card :=
+      Nat.add_le_add_left Finset.card_biUnion_le _
+    _ ≤ _ := Nat.add_le_add_left (Finset.sum_le_sum (fun _ _ => Finset.card_image_le)) _
+
+private theorem induced_edge_count_eq_zero [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (B : Finset V) (hB : G.IsIndepSet (B : Set V)) :
+    (G.induce (B : Set V)).edgeFinset.card = 0 := by
+  rw [← card_filter_edgeFinset_toFinset_subset, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  intro e
+  refine Sym2.inductionOn e ?_
+  intro u v he hsub
+  have hadj : G.Adj u v := mem_edgeFinset.mp he
+  exact hB (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_left u v)))
+    (hsub (Sym2.mem_toFinset.mpr (Sym2.mem_mk_right u v))) hadj.ne hadj
+
+private theorem triple_edges_le [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    {x y : V} (hnxy : ¬ G.Adj x y) (z : V) :
+    (G.induce (↑({x, y, z} : Finset V) : Set V)).edgeFinset.card ≤
+      (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) := by
+  let E (v : V) := ({s(v, z)} : Finset (Sym2 V)).filter (fun _ => G.Adj v z)
+  rw [← card_filter_edgeFinset_toFinset_subset]
+  have hsub : G.edgeFinset.filter (fun e => e.toFinset ⊆ ({x, y, z} : Finset V)) ⊆ E x ∪ E y := by
+    intro e
+    refine Sym2.inductionOn e ?_
+    intro u v he
+    have hadj : G.Adj u v := mem_edgeFinset.mp (Finset.mem_filter.mp he).1
+    have hend := (Finset.mem_filter.mp he).2
+    have hu := hend (Sym2.mem_toFinset.mpr (Sym2.mem_mk_left u v))
+    have hv := hend (Sym2.mem_toFinset.mpr (Sym2.mem_mk_right u v))
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hu hv
+    rcases hu with rfl | rfl | rfl <;> rcases hv with rfl | rfl | rfl
+    · exact (G.irrefl hadj).elim
+    · exact (hnxy hadj).elim
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_singleton_self _, hadj⟩)
+    · exact (hnxy hadj.symm).elim
+    · exact (G.irrefl hadj).elim
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_singleton_self _, hadj⟩)
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_singleton.mpr Sym2.eq_swap, hadj.symm⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_singleton.mpr Sym2.eq_swap, hadj.symm⟩)
+    · exact (G.irrefl hadj).elim
+  have hCard (v : V) : (E v).card = if G.Adj v z then 1 else 0 := by
+    by_cases h : G.Adj v z <;> simp [E, h]
+  exact (Finset.card_le_card hsub).trans (by simpa only [hCard] using Finset.card_union_le (E x) (E y))
+
+/-- In the order-24 case, a nonadjacent pair of outside vertices with at most
+three neighbors each in an independent nine-set forces a half with at most
+eleven edges. The independence number is assumed to be at most nine. -/
+theorem order24_sparse_half_of_nonadjacent_low_pair
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24) (I : Finset V) (hI : I.card = 9)
+    (hInd : G.IsIndepSet (I : Set V))
+    (hα : ∀ A : Finset V, G.IsIndepSet (A : Set V) → A.card ≤ 9)
+    {x y : V} (hx : x ∉ I) (hy : y ∉ I) (hxy : x ≠ y) (hnxy : ¬ G.Adj x y)
+    (hNx : (I.filter (G.Adj x)).card ≤ 3) (hNy : (I.filter (G.Adj y)).card ≤ 3) :
+    ∃ W : Finset V, W.card = 12 ∧ (G.induce (W : Set V)).edgeFinset.card ≤ 11 := by
+  by_contra! hDense
+  let S := Finset.univ \ I
+  let N (v : V) := I.filter (G.Adj v)
+  have hxS : x ∈ S := Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hx⟩
+  have hyS : y ∈ S := Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hy⟩
+  have hIS : Disjoint I S := Finset.disjoint_left.mpr (fun z hz hS => (Finset.mem_sdiff.mp hS).2 hz)
+  have hS : S.card = 15 := by
+    rw [show S = Finset.univ \ I from rfl, Finset.card_sdiff_of_subset (Finset.subset_univ _),
+      Finset.card_univ, hV, hI]
+  have hTriple (z : V) (hz : z ∉ I) (hzx : z ≠ x) (hzy : z ≠ y) :
+      12 ≤ (N x).card + (N y).card + (N z).card +
+        (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) := by
+    let T : Finset V := {x, y, z}
+    have hxT : x ∉ ({y, z} : Finset V) := by simp [hxy, hzx.symm]
+    have hyT : y ∉ ({z} : Finset V) := by simp [hzy.symm]
+    have hT : T.card = 3 := by
+      rw [show T = insert x (insert y {z}) from rfl,
+        Finset.card_insert_of_notMem hxT, Finset.card_insert_of_notMem hyT, Finset.card_singleton]
+    have hIT : Disjoint I T := by
+      refine Finset.disjoint_left.mpr (fun v hv hT => ?_)
+      change v ∈ ({x, y, z} : Finset V) at hT
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hT
+      rcases hT with rfl | rfl | rfl
+      · exact hx hv
+      · exact hy hv
+      · exact hz hv
+    have hCard : (I ∪ T).card = 12 := by rw [Finset.card_union_of_disjoint hIT, hI, hT]
+    have hEdges := induced_edge_count_le G I T hInd
+    have hInternal : (G.induce (T : Set V)).edgeFinset.card ≤
+        (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) := triple_edges_le G hnxy z
+    have hSum : (∑ b ∈ T, (N b).card) = (N x).card + (N y).card + (N z).card := by
+      rw [show T = insert x (insert y {z}) from rfl,
+        Finset.sum_insert hxT, Finset.sum_insert hyT, Finset.sum_singleton, add_assoc]
+    change (G.induce (↑(I ∪ T) : Set V)).edgeFinset.card ≤
+      (G.induce (T : Set V)).edgeFinset.card + ∑ b ∈ T, (N b).card at hEdges
+    rw [hSum] at hEdges
+    have hLower := hDense (I ∪ T) hCard
+    omega
+  change (N x).card ≤ 3 at hNx
+  change (N y).card ≤ 3 at hNy
+  have hOthers (z : V) (hz : z ∈ S) (hzx : z ≠ x) (hzy : z ≠ y) : 4 ≤ (N z).card := by
+    have h := hTriple z (Finset.mem_sdiff.mp hz).2 hzx hzy
+    split at h <;> split at h <;> omega
+  let H := S.filter (fun v => 5 ≤ (N v).card)
+  let L : Finset V := {x, y}
+  have hHInd : G.IsIndepSet (H : Set V) := by
+    apply (high_crossing_independent G hG I hI).mono
+    exact fun _ hv => (Finset.mem_filter.mp hv).2
+  have hH := hα H hHInd
+  have hL : L.card = 2 := by simp [L, hxy]
+  have hMidExists : ∃ z ∈ S, (N z).card = 4 := by
+    by_contra! hNone
+    have hCover : S ⊆ L ∪ H := by
+      intro z hz
+      by_cases hl : z ∈ L
+      · exact Finset.mem_union_left H hl
+      · have hne : z ≠ x ∧ z ≠ y := by simpa [L] using hl
+        have h4 := hOthers z hz hne.1 hne.2
+        exact Finset.mem_union_right L (Finset.mem_filter.mpr ⟨hz, by specialize hNone z hz; omega⟩)
+    have h := Finset.card_le_card hCover
+    have h' := Finset.card_union_le L H
+    omega
+  have hMid (z : V) (hz : z ∈ S) (h4 : (N z).card = 4) :
+      (N x).card = 3 ∧ (N y).card = 3 ∧ G.Adj x z ∧ G.Adj y z := by
+    have hzx : z ≠ x := fun he => by rw [he] at h4; omega
+    have hzy : z ≠ y := fun he => by rw [he] at h4; omega
+    have h := hTriple z (Finset.mem_sdiff.mp hz).2 hzx hzy
+    split at h <;> split at h <;> (try omega)
+    rename_i hadj₁ hadj₂
+    exact ⟨by omega, by omega, hadj₁, hadj₂⟩
+  obtain ⟨z, hz, hz4⟩ := hMidExists
+  obtain ⟨hx3, hy3, _, _⟩ := hMid z hz hz4
+  obtain ⟨A, B, hAB, hABCard, hA, hB, hSum⟩ :=
+    sparse_half_of_nonadjacent_low_pair G hG I S hIS hI hS hInd hα hxS hyS hxy hnxy
+      hx3 hy3 hOthers (fun z hz h4 => (hMid z hz h4).2.2)
+  have hCard : (A ∪ B).card = 12 := by rw [Finset.card_union_of_disjoint hAB, hABCard]
+  have hEdges := induced_edge_count_le G A B hA
+  have hZero := induced_edge_count_eq_zero G B hB
+  have hLower := hDense (A ∪ B) hCard
+  omega
+
+end Erdos128CrossingDegrees
+
+#print axioms Erdos128CrossingDegrees.crossing_sum_le
+#print axioms Erdos128CrossingDegrees.high_crossing_independent
+#print axioms Erdos128CrossingDegrees.middle_high_nonadj
+
+#print axioms Erdos128CrossingDegrees.four_degree_five
+
+#print axioms Erdos128CrossingDegrees.sparse_half_of_nonadjacent_low_pair
+
+#print axioms Erdos128CrossingDegrees.order24_sparse_half_of_nonadjacent_low_pair
