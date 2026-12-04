@@ -384,6 +384,38 @@ private theorem triple_edges_le [Fintype V] (G : SimpleGraph V) [DecidableRel G.
     by_cases h : G.Adj v z <;> simp [E, h]
   exact (Finset.card_le_card hsub).trans (by simpa only [hCard] using Finset.card_union_le (E x) (E y))
 
+private theorem dense_triple_with_missing_edge [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (I : Finset V) (hI : I.card = 9) (hInd : G.IsIndepSet (I : Set V))
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    {x y z : V} (hx : x ∉ I) (hy : y ∉ I) (hz : z ∉ I)
+    (hxy : x ≠ y) (hzx : z ≠ x) (hzy : z ≠ y) (hnxy : ¬ G.Adj x y) :
+    12 ≤ (I.filter (G.Adj x)).card + (I.filter (G.Adj y)).card + (I.filter (G.Adj z)).card +
+      (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) := by
+  let T : Finset V := {x, y, z}
+  have hxT : x ∉ ({y, z} : Finset V) := by simp [hxy, hzx.symm]
+  have hyT : y ∉ ({z} : Finset V) := by simp [hzy.symm]
+  have hT : T.card = 3 := by
+    rw [show T = insert x (insert y {z}) from rfl,
+      Finset.card_insert_of_notMem hxT, Finset.card_insert_of_notMem hyT, Finset.card_singleton]
+  have hIT : Disjoint I T := by
+    refine Finset.disjoint_left.mpr (fun v hv hT => ?_)
+    change v ∈ ({x, y, z} : Finset V) at hT
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hT
+    rcases hT with rfl | rfl | rfl
+    · exact hx hv
+    · exact hy hv
+    · exact hz hv
+  have hCard : (I ∪ T).card = 12 := by rw [Finset.card_union_of_disjoint hIT, hI, hT]
+  have hEdges := induced_edge_count_le G I T hInd
+  have hInternal : (G.induce (T : Set V)).edgeFinset.card ≤
+      (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) := triple_edges_le G hnxy z
+  rw [show T = insert x (insert y {z}) from rfl,
+    Finset.sum_insert hxT, Finset.sum_insert hyT, Finset.sum_singleton] at hEdges
+  have hLower := hDense (I ∪ T) hCard
+  change 11 < (G.induce (↑(I ∪ insert x (insert y {z})) : Set V)).edgeFinset.card at hLower
+  change (G.induce (↑(insert x (insert y {z}) : Finset V) : Set V)).edgeFinset.card ≤ _ at hInternal
+  omega
+
 /-- In the order-24 case, a nonadjacent pair of outside vertices with at most
 three neighbors each in an independent nine-set forces a half with at most
 eleven edges. The independence number is assumed to be at most nine. -/
@@ -406,33 +438,8 @@ theorem order24_sparse_half_of_nonadjacent_low_pair
       Finset.card_univ, hV, hI]
   have hTriple (z : V) (hz : z ∉ I) (hzx : z ≠ x) (hzy : z ≠ y) :
       12 ≤ (N x).card + (N y).card + (N z).card +
-        (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) := by
-    let T : Finset V := {x, y, z}
-    have hxT : x ∉ ({y, z} : Finset V) := by simp [hxy, hzx.symm]
-    have hyT : y ∉ ({z} : Finset V) := by simp [hzy.symm]
-    have hT : T.card = 3 := by
-      rw [show T = insert x (insert y {z}) from rfl,
-        Finset.card_insert_of_notMem hxT, Finset.card_insert_of_notMem hyT, Finset.card_singleton]
-    have hIT : Disjoint I T := by
-      refine Finset.disjoint_left.mpr (fun v hv hT => ?_)
-      change v ∈ ({x, y, z} : Finset V) at hT
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hT
-      rcases hT with rfl | rfl | rfl
-      · exact hx hv
-      · exact hy hv
-      · exact hz hv
-    have hCard : (I ∪ T).card = 12 := by rw [Finset.card_union_of_disjoint hIT, hI, hT]
-    have hEdges := induced_edge_count_le G I T hInd
-    have hInternal : (G.induce (T : Set V)).edgeFinset.card ≤
-        (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) := triple_edges_le G hnxy z
-    have hSum : (∑ b ∈ T, (N b).card) = (N x).card + (N y).card + (N z).card := by
-      rw [show T = insert x (insert y {z}) from rfl,
-        Finset.sum_insert hxT, Finset.sum_insert hyT, Finset.sum_singleton, add_assoc]
-    change (G.induce (↑(I ∪ T) : Set V)).edgeFinset.card ≤
-      (G.induce (T : Set V)).edgeFinset.card + ∑ b ∈ T, (N b).card at hEdges
-    rw [hSum] at hEdges
-    have hLower := hDense (I ∪ T) hCard
-    omega
+        (if G.Adj x z then 1 else 0) + (if G.Adj y z then 1 else 0) :=
+    dense_triple_with_missing_edge G I hI hInd hDense hx hy hz hxy hzx hzy hnxy
   change (N x).card ≤ 3 at hNx
   change (N y).card ≤ 3 at hNy
   have hOthers (z : V) (hz : z ∈ S) (hzx : z ≠ x) (hzy : z ≠ y) : 4 ≤ (N z).card := by
@@ -476,6 +483,124 @@ theorem order24_sparse_half_of_nonadjacent_low_pair
   have hLower := hDense (A ∪ B) hCard
   omega
 
+/-- Adjacent low vertices also force a sparse half. Two middle vertices
+that attach to the same low vertex and the other low vertex are independent. -/
+theorem order24_sparse_half_of_adjacent_low_pair
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24) (I : Finset V) (hI : I.card = 9)
+    (hInd : G.IsIndepSet (I : Set V))
+    (hα : ∀ A : Finset V, G.IsIndepSet (A : Set V) → A.card ≤ 9)
+    {x y : V} (hx : x ∉ I) (hy : y ∉ I) (hxy : G.Adj x y)
+    (hNx : (I.filter (G.Adj x)).card ≤ 3) (hNy : (I.filter (G.Adj y)).card ≤ 3) :
+    ∃ W : Finset V, W.card = 12 ∧ (G.induce (W : Set V)).edgeFinset.card ≤ 11 := by
+  by_contra! hDense
+  let N (v : V) := I.filter (G.Adj v)
+  let S := Finset.univ \ I
+  let L : Finset V := {x, y}
+  let M := S.filter (fun v => (N v).card = 4)
+  let H := S.filter (fun v => 5 ≤ (N v).card)
+  let Mx := M.filter (G.Adj x)
+  let My := M.filter (G.Adj y)
+  change (N x).card ≤ 3 at hNx
+  change (N y).card ≤ 3 at hNy
+  have hS : S.card = 15 := by
+    rw [show S = Finset.univ \ I from rfl, Finset.card_sdiff_of_subset (Finset.subset_univ _),
+      Finset.card_univ, hV, hI]
+  have hL : L.card = 2 := by simp [L, hxy.ne]
+  have hHInd : G.IsIndepSet (H : Set V) := by
+    apply (high_crossing_independent G hG I hI).mono
+    exact fun _ hv => (Finset.mem_filter.mp hv).2
+  have hH := hα H hHInd
+  have hBounds (z : V) (hz : z ∈ S) (hzx : z ≠ x) (hzy : z ≠ y) :
+      4 ≤ (N z).card ∧ ((N z).card = 4 → G.Adj x z ∨ G.Adj y z) := by
+    have hzI := (Finset.mem_sdiff.mp hz).2
+    by_cases hzx' : G.Adj x z
+    · have hzy' : ¬ G.Adj y z := by
+        exact (G.isIndepSet_neighborSet_of_triangleFree hG x) hxy hzx' hzy.symm
+      have h := dense_triple_with_missing_edge G I hI hInd hDense hy hzI hx
+        hzy.symm hxy.ne hzx.symm hzy'
+      simp only [hxy.symm, hzx'.symm, if_true] at h
+      change 12 ≤ (N y).card + (N z).card + (N x).card + 1 + 1 at h
+      exact ⟨by omega, fun _ => Or.inl hzx'⟩
+    · have h := dense_triple_with_missing_edge G I hI hInd hDense hx hzI hy
+        hzx.symm hxy.ne.symm hzy.symm hzx'
+      rw [if_pos hxy] at h
+      change 12 ≤ (N x).card + (N z).card + (N y).card + 1 +
+        (if G.Adj z y then 1 else 0) at h
+      by_cases hzy' : G.Adj z y
+      · rw [if_pos hzy'] at h
+        exact ⟨by omega, fun _ => Or.inr hzy'.symm⟩
+      · rw [if_neg hzy'] at h
+        exact ⟨by omega, fun h4 => by omega⟩
+  have hCover : S ⊆ (L ∪ M) ∪ H := by
+    intro z hz
+    by_cases hzL : z ∈ L
+    · exact Finset.mem_union_left H (Finset.mem_union_left M hzL)
+    · have hne : z ≠ x ∧ z ≠ y := by simpa [L] using hzL
+      have h4 := (hBounds z hz hne.1 hne.2).1
+      by_cases hm : (N z).card = 4
+      · exact Finset.mem_union_left H (Finset.mem_union_right L (Finset.mem_filter.mpr ⟨hz, hm⟩))
+      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hz, by omega⟩)
+  have hM : 4 ≤ M.card := by
+    have h := Finset.card_le_card hCover
+    have h₁ := Finset.card_union_le (L ∪ M) H
+    have h₂ := Finset.card_union_le L M
+    omega
+  have hPartition : M ⊆ Mx ∪ My := by
+    intro z hz
+    obtain ⟨hzS, hz4⟩ := Finset.mem_filter.mp hz
+    have hzx : z ≠ x := fun he => by rw [he] at hz4; omega
+    have hzy : z ≠ y := fun he => by rw [he] at hz4; omega
+    rcases (hBounds z hzS hzx hzy).2 hz4 with ha | ha
+    · exact Finset.mem_union_left My (Finset.mem_filter.mpr ⟨hz, ha⟩)
+    · exact Finset.mem_union_right Mx (Finset.mem_filter.mpr ⟨hz, ha⟩)
+  have hSide (p q : V) (hpq : G.Adj p q) (hq : q ∉ I) (hqlo : (N q).card ≤ 3) :
+      (M.filter (G.Adj p)).card ≤ 1 := by
+    by_contra! hmany
+    obtain ⟨u, v, hu, hv, huv⟩ := Finset.one_lt_card_iff.mp hmany
+    obtain ⟨huM, huAdj⟩ := Finset.mem_filter.mp hu
+    obtain ⟨hvM, hvAdj⟩ := Finset.mem_filter.mp hv
+    obtain ⟨huS, hu4⟩ := Finset.mem_filter.mp huM
+    obtain ⟨hvS, hv4⟩ := Finset.mem_filter.mp hvM
+    have hqu : q ≠ u := fun h => by rw [← h] at hu4; omega
+    have hqv : q ≠ v := fun h => by rw [← h] at hv4; omega
+    have hIndp := G.isIndepSet_neighborSet_of_triangleFree hG p
+    have hnuv : ¬ G.Adj u v := hIndp huAdj hvAdj huv
+    have hnuq : ¬ G.Adj u q := hIndp huAdj hpq hqu.symm
+    have hnvq : ¬ G.Adj v q := hIndp hvAdj hpq hqv.symm
+    have h := dense_triple_with_missing_edge G I hI hInd hDense
+      (Finset.mem_sdiff.mp huS).2 (Finset.mem_sdiff.mp hvS).2 hq huv hqu hqv hnuv
+    simp only [hnuq, hnvq, if_false, add_zero] at h
+    change 12 ≤ (N u).card + (N v).card + (N q).card at h
+    omega
+  have hX : Mx.card ≤ 1 := hSide x y hxy hy hNy
+  have hY : My.card ≤ 1 := hSide y x hxy.symm hx hNx
+  have h := Finset.card_le_card hPartition
+  have h' := Finset.card_union_le Mx My
+  omega
+
+/-- In a hypothetical order-24 counterexample, an independent nine-set
+has at most one outside vertex of crossing degree at most three. -/
+theorem order24_at_most_one_low
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hV : Fintype.card V = 24) (I : Finset V) (hI : I.card = 9)
+    (hInd : G.IsIndepSet (I : Set V))
+    (hα : ∀ A : Finset V, G.IsIndepSet (A : Set V) → A.card ≤ 9)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card) :
+    (((Finset.univ \ I).filter fun v => (I.filter (G.Adj v)).card ≤ 3) : Finset V).card ≤ 1 := by
+  refine Finset.card_le_one_iff.mpr (fun {x y} hx hy => ?_)
+  obtain ⟨hxS, hNx⟩ := Finset.mem_filter.mp hx
+  obtain ⟨hyS, hNy⟩ := Finset.mem_filter.mp hy
+  have hxI := (Finset.mem_sdiff.mp hxS).2
+  have hyI := (Finset.mem_sdiff.mp hyS).2
+  by_contra hne
+  have hSparse : ∃ W : Finset V, W.card = 12 ∧ (G.induce (W : Set V)).edgeFinset.card ≤ 11 := by
+    by_cases hxy : G.Adj x y
+    · exact order24_sparse_half_of_adjacent_low_pair G hG hV I hI hInd hα hxI hyI hxy hNx hNy
+    · exact order24_sparse_half_of_nonadjacent_low_pair G hG hV I hI hInd hα hxI hyI hne hxy hNx hNy
+  obtain ⟨W, hW, hEdges⟩ := hSparse
+  exact (not_lt_of_ge hEdges) (hDense W hW)
+
 end Erdos128CrossingDegrees
 
 #print axioms Erdos128CrossingDegrees.crossing_sum_le
@@ -487,3 +612,5 @@ end Erdos128CrossingDegrees
 #print axioms Erdos128CrossingDegrees.sparse_half_of_nonadjacent_low_pair
 
 #print axioms Erdos128CrossingDegrees.order24_sparse_half_of_nonadjacent_low_pair
+
+#print axioms Erdos128CrossingDegrees.order24_at_most_one_low
