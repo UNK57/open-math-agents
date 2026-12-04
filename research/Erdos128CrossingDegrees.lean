@@ -922,6 +922,72 @@ theorem order24_sparse_ten_set_no_odd_cycle
   obtain ⟨k, hk⟩ := hOdd
   omega
 
+/-- A vertex of an independent eight-set cannot have five outside neighbors
+that each see at most three vertices of the eight-set. -/
+theorem order24_eight_set_low_neighbors
+    [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.CliqueFree 3)
+    (hDense : ∀ W : Finset V, W.card = 12 → 11 < (G.induce (W : Set V)).edgeFinset.card)
+    {A : Finset V} (hA : A.card = 8) (hInd : G.IsIndepSet (A : Set V)) {u : V} (hu : u ∈ A) :
+    ((Finset.univ \ A).filter (fun v => G.Adj u v ∧ (A.filter (G.Adj v)).card ≤ 3)).card ≤ 4 := by
+  let low := (Finset.univ \ A).filter (fun v => G.Adj u v ∧ (A.filter (G.Adj v)).card ≤ 3)
+  change low.card ≤ 4
+  by_contra! hMany
+  obtain ⟨B, hBSub, hB⟩ := Finset.exists_subset_card_eq (by omega : 5 ≤ low.card)
+  have hBNeighbors (v : V) (hv : v ∈ B) : G.Adj u v ∧ (A.filter (G.Adj v)).card ≤ 3 :=
+    (Finset.mem_filter.mp (hBSub hv)).2
+  have hBInd : G.IsIndepSet (B : Set V) := by
+    apply (G.isIndepSet_neighborSet_of_triangleFree hG u).mono
+    exact fun v hv => (hBNeighbors v hv).1
+  have hAInd : G.IsIndepSet ((A.erase u : Finset V) : Set V) :=
+    hInd.mono (fun _ hx => Finset.erase_subset _ _ hx)
+  have hDis : Disjoint (A.erase u) B := by
+    refine Finset.disjoint_left.mpr (fun v hvA hvB => ?_)
+    exact (Finset.mem_sdiff.mp (Finset.mem_filter.mp (hBSub hvB)).1).2
+      (Finset.erase_subset _ _ hvA)
+  have hErase : (A.erase u).card = 7 := by
+    rw [Finset.card_erase_of_mem hu, hA]
+  have hCard : (A.erase u ∪ B).card = 12 := by
+    rw [Finset.card_union_of_disjoint hDis, hErase, hB]
+  have hDegree (v : V) (hv : v ∈ B) : ((A.erase u).filter (G.Adj v)).card ≤ 2 := by
+    have hMem : u ∈ A.filter (G.Adj v) :=
+      Finset.mem_filter.mpr ⟨hu, (hBNeighbors v hv).1.symm⟩
+    rw [Finset.filter_erase, Finset.card_erase_of_mem hMem]
+    have := (hBNeighbors v hv).2
+    omega
+  have hSum : (∑ v ∈ B, ((A.erase u).filter (G.Adj v)).card) ≤ ∑ _v ∈ B, 2 :=
+    Finset.sum_le_sum hDegree
+  simp [hB] at hSum
+  have hEdges := induced_edge_count_split G (A.erase u) B
+  rw [induced_edge_count_eq_zero G (A.erase u) hAInd, induced_edge_count_eq_zero G B hBInd,
+    add_zero, zero_add] at hEdges
+  have h := hDense (A.erase u ∪ B) hCard
+  omega
+
+/-- A set of outside vertices with a common neighbor is independent. If all
+its neighborhoods miss the same part of an independent reference set, their
+union is independent as well. -/
+theorem common_neighbor_crossing_support_bound
+    (G : SimpleGraph V) (hG : G.CliqueFree 3)
+    {a : V} (A J B : Finset V) (hA : G.IsIndepSet (A : Set V))
+    (hDis : Disjoint A B) (hAdj : ∀ v ∈ B, G.Adj a v)
+    (hAvoid : ∀ u ∈ A \ J, ∀ v ∈ B, ¬ G.Adj u v)
+    {bound : ℕ} (hAlpha : ∀ S : Finset V, G.IsIndepSet (S : Set V) → S.card ≤ bound) :
+    (A \ J).card + B.card ≤ bound := by
+  have hASub : A \ J ⊆ A := Finset.sdiff_subset
+  have hB : G.IsIndepSet (B : Set V) :=
+    (G.isIndepSet_neighborSet_of_triangleFree hG a).mono (fun v hv => hAdj v hv)
+  have hUnion : G.IsIndepSet ((A \ J ∪ B : Finset V) : Set V) := by
+    intro u hu v hv hne huv
+    change u ∈ A \ J ∪ B at hu
+    change v ∈ A \ J ∪ B at hv
+    rcases Finset.mem_union.mp hu with hu | hu <;> rcases Finset.mem_union.mp hv with hv | hv
+    · exact hA (hASub hu) (hASub hv) hne huv
+    · exact hAvoid u hu v hv huv
+    · exact hAvoid v hv u hu huv.symm
+    · exact hB hu hv hne huv
+  simpa only [Finset.card_union_of_disjoint (hDis.mono_left hASub)] using
+    hAlpha (A \ J ∪ B) hUnion
+
 /-- The complement of a minimally dense eleven-set has no odd cyclic walk
 of length below eleven. -/
 theorem order24_eleven_set_odd_walk_length
@@ -1052,6 +1118,8 @@ end Erdos128CrossingDegrees
 
 #print axioms Erdos128CrossingDegrees.order24_eleven_set_edge_lower_bound
 #print axioms Erdos128CrossingDegrees.order24_sparse_ten_set_no_odd_cycle
+#print axioms Erdos128CrossingDegrees.order24_eight_set_low_neighbors
+#print axioms Erdos128CrossingDegrees.common_neighbor_crossing_support_bound
 #print axioms Erdos128CrossingDegrees.order24_high_odd_walk_length
 #print axioms Erdos128CrossingDegrees.order24_eleven_set_odd_walk_length
 #print axioms Erdos128CrossingDegrees.eleven_cycle_incidence_degrees
